@@ -1,0 +1,7 @@
+{
+  "name": "motion-sensors",
+  "version": "0.1.0",
+  "description": "外部入力（Joy-Con・スマホ・カメラ・Gamepad・キーボード）を同じ形にそろえるセンサーモジュールと、その組み込み手順",
+  "author": { "name": "BoxPistols" },
+  "keywords": ["joy-con", "webhid", "devicemotion", "mediapipe", "gamepad", "motion-controls", "game"]
+}

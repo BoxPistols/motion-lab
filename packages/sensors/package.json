@@ -1,0 +1,27 @@
+{
+  "name": "@motion-lab/sensors",
+  "version": "0.1.0",
+  "description": "Joy-Con(WebHID)・スマホ・カメラ(MediaPipe)・Gamepad・キーボードを同じ MotionFrame にそろえるセンサーモジュール",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./joycon": "./src/joycon/index.ts"
+  },
+  "files": [
+    "src",
+    "dist"
+  ],
+  "scripts": {
+    "build": "vite build && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@types/w3c-web-hid": "^1.0.7",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}

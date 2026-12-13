@@ -1,0 +1,216 @@
+import { clamp, DEG, gravityInSensor, IDENTITY_QUAT, qFromGravity, qNormalize, type Quat, type Vec2, type Vec3, vLen } from './math';
+
+/**
+ * Madgwickフィルター（IMU版: ジャイロ + 加速度）。
+ * ジャイロを積分して姿勢を出し、加速度で重力方向へ少しずつ引き戻す。
+ * 地磁気が無いのでヨー（水平方向の回転）は時間とともにずれる。
+ */
+export class MadgwickFilter {
+  q: Quat = [...IDENTITY_QUAT];
+  /** 加速度で補正する強さ。大きいほど傾きの収束が速いが、振ったときに揺れる */
+  beta: number;
+
+  constructor(beta = 0.08) {
+    this.beta = beta;
+  }
+
+  reset(q: Quat = IDENTITY_QUAT) {
+    this.q = [...q];
+  }
+
+  resetFromAccel(accel: Vec3) {
+    this.q = qFromGravity(accel);
+  }
+
+  /**
+   * @param gyro 角速度 [rad/s]
+   * @param accel 加速度（単位は任意。向きだけ使う）
+   * @param dt 秒
+   */
+  update(gyro: Vec3, accel: Vec3, dt: number) {
+    let [q0, q1, q2, q3] = this.q;
+    const [gx, gy, gz] = gyro;
+
+    let qDot1 = 0.5 * (-q1 * gx - q2 * gy - q3 * gz);
+    let qDot2 = 0.5 * (q0 * gx + q2 * gz - q3 * gy);
+    let qDot3 = 0.5 * (q0 * gy - q1 * gz + q3 * gx);
+    let qDot4 = 0.5 * (q0 * gz + q1 * gy - q2 * gx);
+
+    const an = vLen(accel);
+    // 加速度が重力から大きく外れているとき（振っているとき）は補正しない
+    if (an > 1e-6 && Math.abs(an - 1) < 0.6) {
+      const ax = accel[0] / an;
+      const ay = accel[1] / an;
+      const az = accel[2] / an;
+
+      const _2q0 = 2 * q0, _2q1 = 2 * q1, _2q2 = 2 * q2, _2q3 = 2 * q3;
+      const _4q0 = 4 * q0, _4q1 = 4 * q1, _4q2 = 4 * q2;
+      const _8q1 = 8 * q1, _8q2 = 8 * q2;
+      const q0q0 = q0 * q0, q1q1 = q1 * q1, q2q2 = q2 * q2, q3q3 = q3 * q3;
+
+      let s0 = _4q0 * q2q2 + _2q2 * ax + _4q0 * q1q1 - _2q1 * ay;
+      let s1 = _4q1 * q3q3 - _2q3 * ax + 4 * q0q0 * q1 - _2q0 * ay - _4q1 + _8q1 * q1q1 + _8q1 * q2q2 + _4q1 * az;
+      let s2 = 4 * q0q0 * q2 + _2q0 * ax + _4q2 * q3q3 - _2q3 * ay - _4q2 + _8q2 * q1q1 + _8q2 * q2q2 + _4q2 * az;
+      let s3 = 4 * q1q1 * q3 - _2q1 * ax + 4 * q2q2 * q3 - _2q2 * ay;
+      const sn = Math.hypot(s0, s1, s2, s3);
+      if (sn > 1e-9) {
+        s0 /= sn; s1 /= sn; s2 /= sn; s3 /= sn;
+        qDot1 -= this.beta * s0;
+        qDot2 -= this.beta * s1;
+        qDot3 -= this.beta * s2;
+        qDot4 -= this.beta * s3;
+      }
+    }
+
+    q0 += qDot1 * dt;
+    q1 += qDot2 * dt;
+    q2 += qDot3 * dt;
+    q3 += qDot4 * dt;
+    this.q = qNormalize([q0, q1, q2, q3]);
+  }
+
+  gravity(): Vec3 {
+    return gravityInSensor(this.q);
+  }
+}
+
+/**
+ * ジャイロのゼロ点（静止しているのに出る角速度）を求める。
+ * 静止中のサンプルを集めて平均する。
+ */
+export class GyroBiasEstimator {
+  bias: Vec3 = [0, 0, 0];
+  calibrated = false;
+  private sum: Vec3 = [0, 0, 0];
+  private sumSq: Vec3 = [0, 0, 0];
+  private count = 0;
+  private target = 0;
+  private onDone?: (r: GyroBiasResult) => void;
+
+  get collecting() {
+    return this.target > 0;
+  }
+
+  get progress() {
+    return this.target > 0 ? this.count / this.target : this.calibrated ? 1 : 0;
+  }
+
+  /** samples個のサンプルで平均を取る（Joy-Conは約200サンプル/秒） */
+  start(samples: number, onDone?: (r: GyroBiasResult) => void) {
+    this.sum = [0, 0, 0];
+    this.sumSq = [0, 0, 0];
+    this.count = 0;
+    this.target = samples;
+    this.onDone = onDone;
+  }
+
+  /** gyro: deg/s。キャリブレーション中は平均に足し、補正済みの値を返す */
+  push(gyro: Vec3): Vec3 {
+    if (this.target > 0) {
+      for (let i = 0; i < 3; i++) {
+        this.sum[i] += gyro[i];
+        this.sumSq[i] += gyro[i] * gyro[i];
+      }
+      this.count++;
+      if (this.count >= this.target) {
+        const mean = this.sum.map((s) => s / this.count) as Vec3;
+        const std = this.sumSq.map((s, i) => Math.sqrt(Math.max(0, s / this.count - mean[i] * mean[i]))) as Vec3;
+        const still = std.every((s) => s < 1.5);
+        if (still) {
+          this.bias = mean;
+          this.calibrated = true;
+        }
+        this.target = 0;
+        this.onDone?.({ ok: still, bias: mean, std });
+      }
+    }
+    return [gyro[0] - this.bias[0], gyro[1] - this.bias[1], gyro[2] - this.bias[2]];
+  }
+
+  reset() {
+    this.bias = [0, 0, 0];
+    this.calibrated = false;
+    this.target = 0;
+  }
+}
+
+export interface GyroBiasResult {
+  ok: boolean;
+  bias: Vec3;
+  /** 標準偏差 [deg/s]。大きいと「動いていた」と判断して採用しない */
+  std: Vec3;
+}
+
+/** 1次のローパス（指数移動平均）。alpha=1で素通し */
+export class LowPass {
+  private v: number | null = null;
+  constructor(public alpha: number) {}
+  next(x: number) {
+    this.v = this.v === null ? x : this.v + this.alpha * (x - this.v);
+    return this.v;
+  }
+  reset() {
+    this.v = null;
+  }
+}
+
+export class LowPass2 {
+  private x: LowPass;
+  private y: LowPass;
+  constructor(alpha: number) {
+    this.x = new LowPass(alpha);
+    this.y = new LowPass(alpha);
+  }
+  set alpha(a: number) {
+    this.x.alpha = a;
+    this.y.alpha = a;
+  }
+  next(v: Vec2): Vec2 {
+    return { x: this.x.next(v.x), y: this.y.next(v.y) };
+  }
+  reset() {
+    this.x.reset();
+    this.y.reset();
+  }
+}
+
+/**
+ * 円形のデッドゾーン。半径 deadzone 以内は0、その外側は 0..1 に引き伸ばす。
+ * 軸ごとに切ると斜めが引っかかるので、長さで判定する。
+ */
+export function radialDeadzone(v: Vec2, deadzone: number): Vec2 {
+  const len = Math.hypot(v.x, v.y);
+  if (len <= deadzone || len === 0) return { x: 0, y: 0 };
+  const scaled = Math.min(1, (len - deadzone) / (1 - deadzone));
+  return { x: (v.x / len) * scaled, y: (v.y / len) * scaled };
+}
+
+/** 感度カーブ。gamma>1で中心付近を鈍く、端を鋭くする */
+export function responseCurve(v: Vec2, sensitivity: number, gamma = 1): Vec2 {
+  const len = Math.hypot(v.x, v.y);
+  if (len === 0) return v;
+  const out = clamp(Math.pow(len, gamma) * sensitivity, 0, 1);
+  return { x: (v.x / len) * out, y: (v.y / len) * out };
+}
+
+/**
+ * 重力ベクトルから、基準姿勢に対する傾きを出す。
+ * 戻り値は「どれだけ x/y 方向へ傾けたか」を maxTilt で割って -1..1 にしたもの。
+ */
+export function tiltFromGravity(g: Vec3, neutral: Vec3 | null, maxTiltRad: number): Vec2 {
+  const n = vLen(g) || 1;
+  const gx = g[0] / n;
+  const gy = g[1] / n;
+  const ax = Math.asin(clamp(gx, -1, 1));
+  const ay = Math.asin(clamp(gy, -1, 1));
+  let rx = ax;
+  let ry = ay;
+  if (neutral) {
+    const nn = vLen(neutral) || 1;
+    rx -= Math.asin(clamp(neutral[0] / nn, -1, 1));
+    ry -= Math.asin(clamp(neutral[1] / nn, -1, 1));
+  }
+  return { x: clamp(rx / maxTiltRad, -1, 1), y: clamp(ry / maxTiltRad, -1, 1) };
+}
+
+export const degToRadVec = (v: Vec3): Vec3 => [v[0] * DEG, v[1] * DEG, v[2] * DEG];

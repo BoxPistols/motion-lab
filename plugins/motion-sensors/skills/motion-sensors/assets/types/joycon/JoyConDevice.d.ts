@@ -1,0 +1,202 @@
+import { type ControllerKind } from './constants';
+import { type DeviceInfo, type ImuCalibration, type ImuSample, type ParsedReport, type StandardHeader, type StickCalibration } from './protocol';
+import { GyroBiasEstimator, MadgwickFilter } from '../core/filters';
+import type { Vec3 } from '../core/math';
+import { RingBuffer } from '../core/RingBuffer';
+/** 実機の HIDDevice と仮想デバイスの共通部分 */
+export interface HIDInputReportLike {
+    reportId: number;
+    data: DataView;
+}
+export interface HIDDeviceLike {
+    readonly opened: boolean;
+    readonly vendorId: number;
+    readonly productId: number;
+    readonly productName: string;
+    readonly collections?: readonly HIDCollectionInfo[];
+    open(): Promise<void>;
+    close(): Promise<void>;
+    sendReport(reportId: number, data: BufferSource): Promise<void>;
+    addEventListener(type: 'inputreport', listener: (e: Event & HIDInputReportLike) => void): void;
+    removeEventListener(type: 'inputreport', listener: (e: Event & HIDInputReportLike) => void): void;
+}
+export interface RawReportEntry {
+    t: number;
+    reportId: number;
+    bytes: Uint8Array;
+}
+export type LogLevel = 'out' | 'in' | 'info' | 'warn' | 'error';
+export interface CommandLogEntry {
+    t: number;
+    level: LogLevel;
+    message: string;
+    bytes?: Uint8Array;
+}
+export interface SubcommandResult {
+    subcommand: number;
+    ack: number;
+    ok: boolean;
+    reply: Uint8Array;
+    roundTripMs: number;
+    attempts: number;
+}
+export interface InitStepResult {
+    key: string;
+    label: string;
+    ok: boolean;
+    detail: string;
+    ms: number;
+}
+/** センサーの軸 → Motion Labの共通座標（x: 右, y: 前, z: 上）への並べ替えと符号 */
+export interface AxisMap {
+    order: [0 | 1 | 2, 0 | 1 | 2, 0 | 1 | 2];
+    sign: [1 | -1, 1 | -1, 1 | -1];
+}
+export declare const IDENTITY_AXIS_MAP: AxisMap;
+export declare const applyAxisMap: (v: Vec3, m: AxisMap) => Vec3;
+export interface ImuHistoryEntry {
+    t: number;
+    ax: number;
+    ay: number;
+    az: number;
+    gx: number;
+    gy: number;
+    gz: number;
+}
+export type SubcommandError = Error & {
+    subcommand: number;
+};
+export declare class JoyConDevice {
+    readonly id: string;
+    readonly hid: HIDDeviceLike;
+    readonly kind: ControllerKind;
+    readonly virtual: boolean;
+    readonly connectedAt: number;
+    /** UIが再描画すべき変化があるたびに増える */
+    version: number;
+    closed: boolean;
+    readonly rawLog: RingBuffer<RawReportEntry>;
+    readonly cmdLog: RingBuffer<CommandLogEntry>;
+    readonly imuHistory: RingBuffer<ImuHistoryEntry>;
+    stats: {
+        total: number;
+        byId: Record<number, number>;
+        hz: number;
+        firstAt: number;
+        lastAt: number;
+    };
+    latest: ParsedReport | null;
+    latestStandard: StandardHeader | null;
+    lastSimple: {
+        buttonBytes: [number, number];
+        hat: number;
+    } | null;
+    deviceInfo: DeviceInfo | null;
+    stickCal: {
+        L: StickCalibration | null;
+        R: StickCalibration | null;
+        source: 'factory' | 'user' | 'none';
+    };
+    imuCal: ImuCalibration | null;
+    imuCalSource: 'factory' | 'user' | 'none';
+    initResults: InitStepResult[];
+    /** IMU処理 */
+    readonly filter: MadgwickFilter;
+    readonly gyroBias: GyroBiasEstimator;
+    axisMap: AxisMap;
+    imuLatest: ImuSample | null;
+    /** バイアス補正・軸変換後の値 */
+    imuCorrected: ImuSample | null;
+    imuSampleCount: number;
+    private counter;
+    private queue;
+    private pending;
+    private hzWindow;
+    private lastFullAt;
+    private listeners;
+    private reportListeners;
+    private readonly onInput;
+    constructor(hid: HIDDeviceLike, opts?: {
+        virtual?: boolean;
+    });
+    get label(): string;
+    /** Lのスティックを持つか（Joy-Con Rには無い） */
+    get hasLeftStick(): boolean;
+    get hasRightStick(): boolean;
+    subscribe(fn: () => void): () => boolean;
+    onReport(fn: (r: ParsedReport, d: JoyConDevice) => void): () => boolean;
+    private changed;
+    log(level: LogLevel, message: string, bytes?: Uint8Array): void;
+    open(): Promise<void>;
+    close(): Promise<void>;
+    /** OS側で切断されたとき */
+    markDisconnected(): void;
+    private handleReport;
+    private processImu;
+    /** スティックを -1..1 で返す */
+    sticks(): {
+        left: {
+            x: number;
+            y: number;
+        };
+        right: {
+            x: number;
+            y: number;
+        };
+    } | null;
+    /**
+     * サブコマンドを送り、0x21の応答を待つ。
+     * 1つずつ順に送る（同じIDの応答を取り違えないため）。
+     */
+    sendSubcommand(subcommand: number, args?: ArrayLike<number>, opts?: {
+        timeoutMs?: number;
+        retries?: number;
+        quiet?: boolean;
+    }): Promise<SubcommandResult>;
+    private sendSubcommandNow;
+    readSpi(address: number, length: number): Promise<Uint8Array>;
+    requestDeviceInfo(): Promise<DeviceInfo>;
+    setInputMode(mode: number): Promise<SubcommandResult>;
+    enableImu(on?: boolean): Promise<SubcommandResult>;
+    enableVibration(on?: boolean): Promise<SubcommandResult>;
+    /** 下位4bit: 点灯、上位4bit: 点滅 */
+    setPlayerLights(mask: number): Promise<SubcommandResult>;
+    rumble(highHz?: number, lowHz?: number, amp?: number, durationMs?: number): Promise<void>;
+    readCalibration(): Promise<{
+        stick: {
+            L: StickCalibration | null;
+            R: StickCalibration | null;
+            source: 'factory' | 'user' | 'none';
+        };
+        imu: ImuCalibration | null;
+    }>;
+    /**
+     * 標準的な初期化手順。各手順の成否を記録し、失敗しても次へ進む。
+     * Stage 3 の画面で1手順ずつ確かめられるよう、結果を配列で返す。
+     */
+    initialize(playerIndex?: number): Promise<InitStepResult[]>;
+    private expectAck;
+    /** ログ用: 生レポートをJSONにする */
+    exportRawLog(): {
+        device: {
+            productName: string;
+            vendorId: number;
+            productId: number;
+            kind: ControllerKind;
+            virtual: boolean;
+            deviceInfo: DeviceInfo | null;
+            stickCal: {
+                L: StickCalibration | null;
+                R: StickCalibration | null;
+                source: 'factory' | 'user' | 'none';
+            };
+            imuCal: ImuCalibration | null;
+        };
+        exportedAt: string;
+        reports: {
+            t: number;
+            id: number;
+            hex: string;
+        }[];
+    };
+}

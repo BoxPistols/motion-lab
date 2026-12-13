@@ -1,0 +1,33 @@
+# Motion Lab 用の Netlify サイトの設定（卓球ゲームとは別サイト）。
+# Netlify の画面で base directory を motion-lab にすると、この設定が使われる。
+[build]
+  command = "pnpm build"
+  publish = "dist"
+  # motion-lab/ に変更が無いコミットではビルドしない（卓球ゲームだけの変更など）
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- ."
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# センサー・カメラ・WebHID を使うページ。埋め込み先から使われないようにし、使う機能を明示する
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Permissions-Policy = "camera=(self), gyroscope=(self), accelerometer=(self), hid=(self)"
+    X-Frame-Options = "SAMEORIGIN"
+
+# 入口の index.html は毎回新しいものを確かめる（古い入口が、消えた部品を読みに行かないように）
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache"
+[[headers]]
+  for = "/"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+# 部品のファイルは名前に中身のハッシュが入るので、長く保存してよい
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
