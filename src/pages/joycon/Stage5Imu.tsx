@@ -80,6 +80,13 @@ export default function Stage5Imu() {
           IMUのデータがまだありません。Stage 3 で初期化（IMU有効化 → 0x30）を実行してください。
         </Alert>
       )}
+      {device && c && !device.virtual && JSON.stringify(device.axisMap) === JSON.stringify(IDENTITY_AXIS_MAP) && (
+        <Alert severity="warning" variant="outlined" sx={{ mb: 3 }} action={<Button color="inherit" variant="outlined" size="small" onClick={() => setWizard(true)}>自動で合わせる</Button>}>
+          {device.label}の傾きの向きをまだ合わせていません。
+          {device.kind === 'joycon-right' ? 'Joy-Con (R)は、このままだとボタン面を上にしても3Dが裏返しに表示されます。' : '3Dの向きが実物と違うことがあります。'}
+          「自動で合わせる」で、2つの姿勢を記録して合わせてください。
+        </Alert>
+      )}
       {device && (
         <Grid container spacing={2.5}>
           <Grid size={{ xs: 12, md: 7 }}>

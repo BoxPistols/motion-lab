@@ -41,7 +41,11 @@ export function fitAxisMap(flat: [number, number, number], lifted: [number, numb
   const nf = len(flat);
   const nl = len(lifted);
   if (Math.abs(nf - 1) > 0.25 || Math.abs(nl - 1) > 0.25)
-    return { ok: false, reason: '動かしている間に記録されたようです。静止させてから記録してください。' };
+    // 止まるのを待ってから測っているので、ここで外れるのは動きより値の変換のずれが疑わしい
+    return {
+      ok: false,
+      reason: `加速度の大きさが1Gになっていません（平置き${nf.toFixed(2)}G、持ち上げ${nl.toFixed(2)}G）。机に置いて止めていてもこう出る場合は、Stage 5の「加速度」と「|a|」の値を開発側に伝えてください。`,
+    };
   const up = flat.map((v) => v / nf);
   const iz = [0, 1, 2].reduce((a, b) => (Math.abs(up[b]) > Math.abs(up[a]) ? b : a), 0) as 0 | 1 | 2;
   if (Math.abs(up[iz]) < 0.85) return { ok: false, reason: '平らに置かれていないようです。机などの平らな所に置いてください。' };

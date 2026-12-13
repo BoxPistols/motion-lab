@@ -18,7 +18,12 @@ export interface JoyConProviderOptions {
 export function joyconProvider(opts: JoyConProviderOptions = {}): SensorProvider & { options: Required<JoyConProviderOptions> } {
   const options = { hub: opts.hub ?? joyConHub, tilt: opts.tilt ?? 'imu' } as Required<JoyConProviderOptions>;
   const cache = new WeakMap<JoyConDevice, SensorPlugin>();
-  const neutral = new WeakMap<JoyConDevice, Vec3>();
+  // 水平の基準は、登録したときの軸の並べ替えでの値。並べ替えが変わったら使わない
+  const neutral = new WeakMap<JoyConDevice, { g: Vec3; axis: string }>();
+  const neutralOf = (d: JoyConDevice) => {
+    const n = neutral.get(d);
+    return n && n.axis === JSON.stringify(d.axisMap) ? n.g : null;
+  };
 
   const make = (d: JoyConDevice): SensorPlugin => ({
     id: d.id,
@@ -50,7 +55,7 @@ export function joyconProvider(opts: JoyConProviderOptions = {}): SensorProvider
       const c = d.imuCorrected;
       if (!c) return { tilt: stick, stick, buttons };
       return {
-        tilt: options.tilt === 'stick' ? stick : tiltFromOrientation(d.filter.q, neutral.get(d) ?? null, settings.maxTiltDeg),
+        tilt: options.tilt === 'stick' ? stick : tiltFromOrientation(d.filter.q, neutralOf(d), settings.maxTiltDeg),
         stick,
         buttons,
         orientation: d.filter.q,
@@ -59,9 +64,9 @@ export function joyconProvider(opts: JoyConProviderOptions = {}): SensorProvider
       };
     },
     setNeutral() {
-      if (d.imuCorrected) neutral.set(d, orientationToNeutral(d.filter.q));
+      if (d.imuCorrected) neutral.set(d, { g: orientationToNeutral(d.filter.q), axis: JSON.stringify(d.axisMap) });
     },
-    hasNeutral: () => neutral.has(d),
+    hasNeutral: () => neutralOf(d) !== null,
     feedback(strength, ms) {
       if (!d.closed) void d.rumble(160, 320, strength, ms).catch(() => undefined);
     },

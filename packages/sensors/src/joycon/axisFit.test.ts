@@ -34,6 +34,6 @@ describe('軸の向きを2つの静止姿勢から決める', () => {
   it('平らでない・傾きが小さい・動いている は理由を返す', () => {
     expect(fitAxisMap([0.6, 0, 0.8], lifted).reason).toMatch(/平ら/);
     expect(fitAxisMap(flat, [0, 0.05, 1]).reason).toMatch(/傾き/);
-    expect(fitAxisMap([0, 0, 1.6], lifted).reason).toMatch(/静止/);
+    expect(fitAxisMap([0, 0, 1.6], lifted).reason).toMatch(/1Gになっていません/);
   });
 });

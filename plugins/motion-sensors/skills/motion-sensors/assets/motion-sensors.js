@@ -1700,7 +1700,7 @@ function qe(e, t) {
 	let n = (e) => Math.hypot(e[0], e[1], e[2]), r = n(e), i = n(t);
 	if (Math.abs(r - 1) > .25 || Math.abs(i - 1) > .25) return {
 		ok: !1,
-		reason: "動かしている間に記録されたようです。静止させてから記録してください。"
+		reason: `加速度の大きさが1Gになっていません（平置き${r.toFixed(2)}G、持ち上げ${i.toFixed(2)}G）。机に置いて止めていてもこう出る場合は、Stage 5の「加速度」と「|a|」の値を開発側に伝えてください。`
 	};
 	let a = e.map((e) => e / r), o = [
 		0,
@@ -2147,7 +2147,10 @@ function $e(e = {}) {
 	let t = {
 		hub: e.hub ?? Qe,
 		tilt: e.tilt ?? "imu"
-	}, n = /* @__PURE__ */ new WeakMap(), r = /* @__PURE__ */ new WeakMap(), i = (e) => ({
+	}, n = /* @__PURE__ */ new WeakMap(), r = /* @__PURE__ */ new WeakMap(), i = (e) => {
+		let t = r.get(e);
+		return t && t.axis === JSON.stringify(e.axisMap) ? t.g : null;
+	}, a = (e) => ({
 		id: e.id,
 		kind: e.virtual ? "virtual" : "joycon",
 		label: e.label,
@@ -2168,9 +2171,9 @@ function $e(e = {}) {
 		subscribe: (t) => e.subscribe(t),
 		describe: () => t.tilt === "imu" ? "ボタン面を上にして平らに持ち、傾ける。A/→/R/ZR/L/ZL で決定、B/↓ でキャンセル、+/− でメニュー" : "スティックで傾き。A/→/R/ZR/L/ZL で決定",
 		read({ settings: n }) {
-			let i = e.latestStandard;
-			if (!i) return null;
-			let a = i.buttons, o = {
+			let r = e.latestStandard;
+			if (!r) return null;
+			let a = r.buttons, o = {
 				primary: a.A || a.Right || a.R || a.ZR || a.L || a.ZL,
 				secondary: a.B || a.Down,
 				tertiary: a.X || a.Up || a.Y || a.Left,
@@ -2180,7 +2183,7 @@ function $e(e = {}) {
 				y: -(c?.y ?? 0)
 			}, u = e.imuCorrected;
 			return u ? {
-				tilt: t.tilt === "stick" ? l : ne(e.filter.q, r.get(e) ?? null, n.maxTiltDeg),
+				tilt: t.tilt === "stick" ? l : ne(e.filter.q, i(e), n.maxTiltDeg),
 				stick: l,
 				buttons: o,
 				orientation: e.filter.q,
@@ -2193,9 +2196,12 @@ function $e(e = {}) {
 			};
 		},
 		setNeutral() {
-			e.imuCorrected && r.set(e, fe(e.filter.q));
+			e.imuCorrected && r.set(e, {
+				g: fe(e.filter.q),
+				axis: JSON.stringify(e.axisMap)
+			});
 		},
-		hasNeutral: () => r.has(e),
+		hasNeutral: () => i(e) !== null,
 		feedback(t, n) {
 			e.closed || e.rumble(160, 320, t, n).catch(() => void 0);
 		}
@@ -2206,7 +2212,7 @@ function $e(e = {}) {
 		sources() {
 			return t.hub.devices.filter((e) => !e.closed).map((e) => {
 				let t = n.get(e);
-				return t || (t = i(e), n.set(e, t)), t;
+				return t || (t = a(e), n.set(e, t)), t;
 			});
 		},
 		subscribe: (e) => t.hub.subscribe(e)

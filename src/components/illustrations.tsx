@@ -111,6 +111,31 @@ export function JoyConFlatArt() {
   );
 }
 
+/** 横から見た図。手前の端を机に付けたまま、画面に近い側の端を持ち上げる */
+export function LiftFarEndArt() {
+  return (
+    <Art label="横から見たJoy-Con。手前の端を机に付けたまま、画面に近い側の端を持ち上げる図">
+      <svg viewBox="0 0 320 150">
+        <rect x="20" y="112" width="250" height="6" rx="3" fill={C.line} />
+        <rect x="280" y="40" width="10" height="78" rx="3" fill={C.dim} />
+        <text x="285" y="30" textAnchor="middle" fill={C.text} fontSize="12">画面</text>
+        <g transform="rotate(-22 70 112)">
+          <rect x="70" y="96" width="170" height="16" rx="8" fill={C.body} />
+          <rect x="226" y="90" width="12" height="7" rx="3" fill={C.part} />
+        </g>
+        <path d="M232 104 A150 150 0 0 0 214 54" fill="none" stroke={C.pink} strokeWidth="2" markerEnd="url(#lift-ah)" />
+        <defs>
+          <marker id="lift-ah" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0 0 L10 5 L0 10 z" fill={C.pink} />
+          </marker>
+        </defs>
+        <text x="70" y="138" textAnchor="middle" fill={C.text} fontSize="12">手前（机に付けたまま）</text>
+        <text x="130" y="26" textAnchor="middle" fill={C.ink} fontSize="12">奥＝画面に近い側を上げる</text>
+      </svg>
+    </Art>
+  );
+}
+
 /** 机に置いて3秒待つ図 */
 export function StillArt() {
   return (

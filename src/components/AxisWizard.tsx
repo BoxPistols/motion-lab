@@ -2,28 +2,35 @@ import { useState } from 'react';
 import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, Stack, Step, StepLabel, Stepper, Typography } from '@mui/material';
 import { applyAxisMap, type AxisMap, IDENTITY_AXIS_MAP, type JoyConDevice } from '@motion-lab/sensors/joycon';
 import { fitAxisMap, saveAxisMap } from '@motion-lab/sensors';
-import { JoyConFlatArt, StillArt } from './illustrations';
+import { LiftFarEndArt, StillArt } from './illustrations';
 import { useTicker } from '../lib/store/hooks';
 import { mono } from '../theme';
 
 type Vec3 = [number, number, number];
 
-/** 加速度（軸の並べ替え前）を少しの間ためて平均する */
-async function sampleAccel(d: JoyConDevice, ms = 500): Promise<Vec3 | null> {
-  const acc: Vec3 = [0, 0, 0];
-  let n = 0;
-  const end = performance.now() + ms;
+/**
+ * Joy-Conが止まるのを待ってから、加速度（軸の並べ替え前）を0.5秒ためて平均する。
+ * 手で持ち上げた姿勢は少し揺れるので、押した瞬間から測ると動きが混ざって失敗しやすいため。
+ * 止まらないままtimeoutMsが過ぎたら'moving'を返す。
+ */
+async function sampleAccel(d: JoyConDevice, windowMs = 500, timeoutMs = 4000): Promise<Vec3 | 'moving' | null> {
+  const STILL_DPS = 6;
+  const end = performance.now() + timeoutMs;
+  let buf: Array<{ t: number; a: Vec3 }> = [];
   while (performance.now() < end) {
     const a = d.imuLatest?.accel;
-    if (a) {
-      acc[0] += a[0];
-      acc[1] += a[1];
-      acc[2] += a[2];
-      n++;
+    const g = d.imuCorrected?.gyro;
+    if (!a || !g) return null;
+    const t = performance.now();
+    if (Math.hypot(g[0], g[1], g[2]) < STILL_DPS) buf.push({ t, a: [a[0], a[1], a[2]] });
+    else buf = [];
+    if (buf.length > 1 && t - buf[0].t >= windowMs) {
+      const n = buf.length;
+      return [0, 1, 2].map((i) => buf.reduce((s, x) => s + x.a[i], 0) / n) as Vec3;
     }
     await new Promise((r) => setTimeout(r, 20));
   }
-  return n ? [acc[0] / n, acc[1] / n, acc[2] / n] : null;
+  return 'moving';
 }
 
 const axisLabel = (m: AxisMap) =>
@@ -64,6 +71,10 @@ export default function AxisWizard({ device, open, onClose }: { device: JoyConDe
       const s = await sampleAccel(device);
       if (!s) {
         setError('傾きのセンサーの値が届いていません。Stage 3 で初期化（IMUの有効化と 0x30）をしてください。');
+        return;
+      }
+      if (s === 'moving') {
+        setError('Joy-Conが揺れていて、止まるのを待てませんでした。手前の端を机に付けて支え、手を止めてからもう一度「記録」を押してください。');
         return;
       }
       if (step === 0) {
@@ -109,7 +120,7 @@ export default function AxisWizard({ device, open, onClose }: { device: JoyConDe
       <DialogTitle id="axis-wizard-title">{device.label} の向きを合わせる</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Joy-Con の傾きのセンサーは、L と R で付いている向きが違います。2つの姿勢を記録して、画面の「右・奥・上」と合わせます。遊ぶときの持ち方で「奥」にしたい側を決めてください。
+          Joy-Con の傾きのセンサーは、L と R で付いている向きが違います。2つの姿勢を記録して、画面の「右・奥・上」と合わせます。「奥」は、画面に近い側（自分から遠い側）の端のことです。
         </Typography>
         <Stepper activeStep={done ? 3 : step} alternativeLabel sx={{ mb: 2 }}>
           {['平らに置く', '奥を持ち上げる', '仕上げ'].map((l) => (
@@ -135,11 +146,11 @@ export default function AxisWizard({ device, open, onClose }: { device: JoyConDe
         )}
         {!done && step === 1 && (
           <Stack sx={{ gap: 1.5 }}>
-            <JoyConFlatArt />
+            <LiftFarEndArt />
             <Typography variant="body2">
-              遊ぶときに<b>奥（画面の上の方）にしたい側</b>を、20〜40°ほど持ち上げます。そのまま止めて「記録」を押します。
+              机に置いたまま、<b>画面に近い側の端</b>を20〜40°ほど持ち上げます。手前の端は机に付けたままにし、止まったら「記録」を押します。
               <br />
-              縦に持つならL・Rボタン（肩のボタン）のある端、横に持つなら持ち方に合わせて奥にしたい端を持ち上げます。
+              迷ったら、Joy-Conを縦にして、肩のボタン（LまたはR）のある端を画面の方へ向けて置き、その端を持ち上げてください。ここで持ち上げた端が、迷路などで「奥」になります。
             </Typography>
           </Stack>
         )}
@@ -166,6 +177,11 @@ export default function AxisWizard({ device, open, onClose }: { device: JoyConDe
         )}
 
         {busy && <LinearProgress sx={{ mt: 2 }} variant={step === 2 ? 'determinate' : 'indeterminate'} value={device.gyroBias.progress * 100} />}
+        {busy && step < 2 && (
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }} aria-live="polite">
+            Joy-Conが止まるのを待って測っています。そのまま動かさないでください。
+          </Typography>
+        )}
         {error && (
           <Alert severity="error" sx={{ mt: 2 }}>
             {error}

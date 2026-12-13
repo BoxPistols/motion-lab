@@ -307,9 +307,20 @@ export default function TiltMaze() {
         )}
       </Box>
 
-      {active?.setNeutral && !active.hasNeutral?.() && (
-        <Alert severity="info" variant="outlined" sx={{ mt: 2 }} action={<Button color="inherit" size="small" onClick={() => motion.setNeutral()}>水平にする</Button>}>
-          持ちやすい角度で「水平にする」を押すと、その姿勢を傾き0として扱います。
+      {active?.setNeutral && (
+        <Alert
+          severity={active.hasNeutral?.() ? 'success' : 'info'}
+          variant="outlined"
+          sx={{ mt: 2 }}
+          action={
+            <Button color="inherit" size="small" onClick={() => motion.setNeutral()}>
+              {active.hasNeutral?.() ? '水平にし直す' : '水平にする'}
+            </Button>
+          }
+        >
+          {active.hasNeutral?.()
+            ? '登録した姿勢を傾き0として扱っています。持ち方を変えたら、その角度で「水平にし直す」を押します。'
+            : '持ちやすい角度で「水平にする」を押すと、その姿勢を傾き0として扱います。'}
         </Alert>
       )}
       <StageNav prev={{ href: '#/input', label: 'Stage 6: 統合入力' }} next={{ href: '#/', label: '概要に戻る' }} />
