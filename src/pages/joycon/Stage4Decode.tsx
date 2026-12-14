@@ -1,5 +1,6 @@
 import { Alert, Box, Button, Grid, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
 import DeviceBar, { useSelectedDevice } from '../../components/DeviceBar';
+import DualImuCheck from '../../components/DualImuCheck';
 import { Bar, KV, PageHeader, Section, StageNav } from '../../components/common';
 import { ButtonGrid, StickView } from '../../components/viz';
 import { DEFAULT_IMU_CAL, DEFAULT_STICK_CAL, type StickCalibration } from '@motion-lab/sensors/joycon';
@@ -50,6 +51,7 @@ export default function Stage4Decode() {
         goal="標準レポートのバイト列を意味のある値に直します。スティックはSPIから読んだ補正値で -1..1 に、IMUは G と deg/s に変換します。表示と実物の動きが一致するかを確かめます。"
       />
       <DeviceBar device={device} />
+      {device && <DualImuCheck />}
       {device && mode !== 0x30 && (
         <Alert severity="warning" sx={{ mb: 3 }} action={<Button href="#/joycon/3" color="inherit" size="small">Stage 3へ</Button>}>
           今のレポートは {mode === undefined ? '（未受信）' : `0x${mode.toString(16)}`} です。IMUと連続した値を見るには、Stage 3 の初期化を実行して 0x30 に切り替えてください。

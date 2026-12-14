@@ -13,7 +13,7 @@ type Vec3 = [number, number, number];
  * 手で持ち上げた姿勢は少し揺れるので、押した瞬間から測ると動きが混ざって失敗しやすいため。
  * 止まらないままtimeoutMsが過ぎたら'moving'を返す。
  */
-async function sampleAccel(d: JoyConDevice, windowMs = 500, timeoutMs = 4000): Promise<Vec3 | 'moving' | null> {
+async function sampleAccel(d: JoyConDevice, windowMs = 500, timeoutMs = 4000): Promise<Vec3 | 'moving' | 'off' | null> {
   const STILL_DPS = 6;
   const end = performance.now() + timeoutMs;
   let buf: Array<{ t: number; a: Vec3 }> = [];
@@ -26,7 +26,11 @@ async function sampleAccel(d: JoyConDevice, windowMs = 500, timeoutMs = 4000): P
     else buf = [];
     if (buf.length > 1 && t - buf[0].t >= windowMs) {
       const n = buf.length;
-      return [0, 1, 2].map((i) => buf.reduce((s, x) => s + x.a[i], 0) / n) as Vec3;
+      const avg = [0, 1, 2].map((i) => buf.reduce((s, x) => s + x.a[i], 0) / n) as Vec3;
+      // センサーが有効になっていないと生値は0のまま届く（変換後は補正の原点ぶんだけずれた小さな値になり、止まっているように見える）
+      const r = d.latest?.type === 'full' ? d.latest.imu : null;
+      const off = !!r && r.every((x) => x.accel.every((v) => v === 0) && x.gyro.every((v) => v === 0));
+      return off ? 'off' : avg;
     }
     await new Promise((r) => setTimeout(r, 20));
   }
@@ -68,9 +72,20 @@ export default function AxisWizard({ device, open, onClose }: { device: JoyConDe
     setBusy(true);
     setError('');
     try {
-      const s = await sampleAccel(device);
+      let s = await sampleAccel(device);
+      if (s === 'off') {
+        // センサーが止まっていたら、初期化（IMUの有効化を含む）をやり直してから測り直す
+        setError('');
+        await device.initialize(1).catch(() => {});
+        await new Promise((r) => setTimeout(r, 300));
+        s = await sampleAccel(device);
+      }
       if (!s) {
         setError('傾きのセンサーの値が届いていません。Stage 3 で初期化（IMUの有効化と 0x30）をしてください。');
+        return;
+      }
+      if (s === 'off') {
+        setError('傾きのセンサーの値が0のままです。Joy-Conは届いていますが、センサーを有効にし直しても値が来ません。Joy-ConのBluetoothの接続を切ってつなぎ直し、「Joy-Conを選ぶ」から選び直してください。');
         return;
       }
       if (s === 'moving') {
