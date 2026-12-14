@@ -118,6 +118,9 @@ export interface ImuHistoryEntry {
 export type SubcommandError = Error & { subcommand: number };
 
 const now = () => performance.now();
+// IMUの値が0のまま続いたら有効にし直す。初期化の直後や切り替えの間の短い0は待つ
+const IMU_ZERO_GRACE_MS = 400;
+const IMU_REENABLE_INTERVAL_MS = 1000;
 let nextId = 1;
 
 export class JoyConDevice {
@@ -158,6 +161,13 @@ export class JoyConDevice {
   /** バイアス補正・軸変換後の値 */
   imuCorrected: ImuSample | null = null;
   imuSampleCount = 0;
+  /** 0x30のレポートが届いているのにIMUの生値がすべて0のとき、IMUを有効にし直した回数 */
+  imuReenableCount = 0;
+
+  private imuZeroSince: number | null = null;
+  private imuReenableAt = 0;
+  private imuReenabling = false;
+  private imuWatch = false;
 
   private counter = 0;
   private queue: Promise<unknown> = Promise.resolve();
@@ -275,6 +285,7 @@ export class JoyConDevice {
 
   private processImu(raw: Extract<ParsedReport, { type: 'full' }>['imu'], t: number) {
     if (raw.length === 0) return;
+    this.watchImu(raw, t);
     const elapsed = this.lastFullAt ? t - this.lastFullAt : FULL_REPORT_INTERVAL_MS;
     this.lastFullAt = t;
     // 1レポートに3サンプル（約5ms間隔）。レポート間隔が乱れても極端な値にしない
@@ -292,6 +303,26 @@ export class JoyConDevice {
     }
     const c = this.imuCorrected!;
     this.imuHistory.push({ t, ax: c.accel[0], ay: c.accel[1], az: c.accel[2], gx: c.gyro[0], gy: c.gyro[1], gz: c.gyro[2] });
+  }
+
+  /**
+   * IMUが止まっていたら有効にし直す。
+   * 実機では、初期化でACKが返っても、0x30のレポートのIMUの値がすべて0のままになることがある
+   * （MacでOSやブラウザのゲームパッドの機能が同じJoy-Conを扱い、あとから止める場合も含む）。
+   * 0が続いたら0x40 01を送り直す。送りすぎないよう、1秒に1回まで
+   */
+  private watchImu(raw: Extract<ParsedReport, { type: 'full' }>['imu'], t: number) {
+    const zero = raw.every((s) => s.accel.every((v) => v === 0) && s.gyro.every((v) => v === 0));
+    if (!zero) { this.imuZeroSince = null; return; }
+    if (this.imuZeroSince === null) this.imuZeroSince = t;
+    if (!this.imuWatch || this.imuReenabling || t - this.imuZeroSince < IMU_ZERO_GRACE_MS || t - this.imuReenableAt < IMU_REENABLE_INTERVAL_MS) return;
+    this.imuReenabling = true;
+    this.imuReenableAt = t;
+    this.imuReenableCount++;
+    this.log('warn', `IMUの値が${IMU_ZERO_GRACE_MS}ms以上0のままなので、IMUを有効にし直します（${this.imuReenableCount}回目）`);
+    this.enableImu(true)
+      .catch((e) => this.log('error', `IMUを有効にし直せませんでした: ${(e as Error).message}`))
+      .finally(() => { this.imuReenabling = false; this.changed(); });
   }
 
   /** スティックを -1..1 で返す */
@@ -477,6 +508,12 @@ export class JoyConDevice {
           return `スティック: ${this.stickCal.source} / IMU: ${this.imuCalSource}${c.imu ? '' : '（既定値を使用）'}`;
         },
       },
+      // 先にフルモードへ切り替えてからIMUを有効にする。逆の順では、実機でIMUの値が0のままになることがあった
+      {
+        key: 'mode',
+        label: '標準フルモードへ（0x03 30）',
+        run: async () => this.expectAck(await this.setInputMode(INPUT_REPORT.FULL)),
+      },
       {
         key: 'imu',
         label: 'IMUを有効化（0x40 01）',
@@ -488,11 +525,6 @@ export class JoyConDevice {
         run: async () => this.expectAck(await this.enableVibration(true)),
       },
       {
-        key: 'mode',
-        label: '標準フルモードへ（0x03 30）',
-        run: async () => this.expectAck(await this.setInputMode(INPUT_REPORT.FULL)),
-      },
-      {
         key: 'lights',
         label: 'プレイヤーランプ（0x30）',
         run: async () => this.expectAck(await this.setPlayerLights((1 << Math.max(0, Math.min(3, playerIndex - 1))) & 0x0f)),
@@ -500,6 +532,7 @@ export class JoyConDevice {
     ];
     const results: InitStepResult[] = [];
     this.initResults = results;
+    this.imuWatch = false;
     for (const s of steps) {
       const t0 = now();
       try {
@@ -510,6 +543,8 @@ export class JoyConDevice {
       }
       this.changed();
     }
+    this.imuZeroSince = null;
+    this.imuWatch = true;
     return results;
   }
 

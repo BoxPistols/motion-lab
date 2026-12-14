@@ -1371,7 +1371,7 @@ var Be = {
 	e[t.order[0]] * t.sign[0],
 	e[t.order[1]] * t.sign[1],
 	e[t.order[2]] * t.sign[2]
-], q = () => performance.now(), He = 1, Ue = class {
+], q = () => performance.now(), He = 400, Ue = 1e3, We = 1, Ge = class {
 	id;
 	hid;
 	kind;
@@ -1407,6 +1407,11 @@ var Be = {
 	imuLatest = null;
 	imuCorrected = null;
 	imuSampleCount = 0;
+	imuReenableCount = 0;
+	imuZeroSince = null;
+	imuReenableAt = 0;
+	imuReenabling = !1;
+	imuWatch = !1;
 	counter = 0;
 	queue = Promise.resolve();
 	pending = /* @__PURE__ */ new Map();
@@ -1416,7 +1421,7 @@ var Be = {
 	reportListeners = /* @__PURE__ */ new Set();
 	onInput = (e) => this.handleReport(e.reportId, B(e.data));
 	constructor(e, t = {}) {
-		this.hid = e, this.kind = pe(e.productId), this.virtual = !!t.virtual, this.id = `${this.virtual ? "v" : "hid"}-${He++}`;
+		this.hid = e, this.kind = pe(e.productId), this.virtual = !!t.virtual, this.id = `${this.virtual ? "v" : "hid"}-${We++}`;
 	}
 	get label() {
 		return `${this.hid.productName || "HID"}${this.virtual ? "（仮想）" : ""}`;
@@ -1482,6 +1487,7 @@ var Be = {
 	}
 	processImu(e, t) {
 		if (e.length === 0) return;
+		this.watchImu(e, t);
 		let n = this.lastFullAt ? t - this.lastFullAt : 15;
 		this.lastFullAt = t;
 		let r = Math.min(.05, Math.max(.001, n / 1e3 / 3)), i = this.imuCal ?? K;
@@ -1502,6 +1508,11 @@ var Be = {
 			gy: a.gyro[1],
 			gz: a.gyro[2]
 		});
+	}
+	watchImu(e, t) {
+		e.every((e) => e.accel.every((e) => e === 0) && e.gyro.every((e) => e === 0)) ? (this.imuZeroSince === null && (this.imuZeroSince = t), !this.imuWatch || this.imuReenabling || t - this.imuZeroSince < He || t - this.imuReenableAt < Ue || (this.imuReenabling = !0, this.imuReenableAt = t, this.imuReenableCount++, this.log("warn", `IMUの値が${He}ms以上0のままなので、IMUを有効にし直します（${this.imuReenableCount}回目）`), this.enableImu(!0).catch((e) => this.log("error", `IMUを有効にし直せませんでした: ${e.message}`)).finally(() => {
+			this.imuReenabling = !1, this.changed();
+		}))) : this.imuZeroSince = null;
 	}
 	sticks() {
 		let e = this.latestStandard;
@@ -1615,6 +1626,11 @@ var Be = {
 				}
 			},
 			{
+				key: "mode",
+				label: "標準フルモードへ（0x03 30）",
+				run: async () => this.expectAck(await this.setInputMode(F.FULL))
+			},
+			{
 				key: "imu",
 				label: "IMUを有効化（0x40 01）",
 				run: async () => this.expectAck(await this.enableImu(!0))
@@ -1625,17 +1641,12 @@ var Be = {
 				run: async () => this.expectAck(await this.enableVibration(!0))
 			},
 			{
-				key: "mode",
-				label: "標準フルモードへ（0x03 30）",
-				run: async () => this.expectAck(await this.setInputMode(F.FULL))
-			},
-			{
 				key: "lights",
 				label: "プレイヤーランプ（0x30）",
 				run: async () => this.expectAck(await this.setPlayerLights(1 << Math.max(0, Math.min(3, e - 1)) & 15))
 			}
 		], n = [];
-		this.initResults = n;
+		this.initResults = n, this.imuWatch = !1;
 		for (let e of t) {
 			let t = q();
 			try {
@@ -1658,7 +1669,7 @@ var Be = {
 			}
 			this.changed();
 		}
-		return n;
+		return this.imuZeroSince = null, this.imuWatch = !0, n;
 	}
 	expectAck(e) {
 		if (!e.ok) throw Error(`NACK (${H(e.ack)})`);
@@ -1684,19 +1695,19 @@ var Be = {
 			}))
 		};
 	}
-}, We = (e) => `motion-lab.axis.${e}`;
-function Ge(e) {
+}, Ke = (e) => `motion-lab.axis.${e}`;
+function qe(e) {
 	try {
-		let t = localStorage.getItem(We(e.kind));
+		let t = localStorage.getItem(Ke(e.kind));
 		t && (e.axisMap = JSON.parse(t));
 	} catch {}
 }
-function Ke(e, t) {
+function Je(e, t) {
 	if (e.axisMap = t, !e.virtual) try {
-		localStorage.setItem(We(e.kind), JSON.stringify(t));
+		localStorage.setItem(Ke(e.kind), JSON.stringify(t));
 	} catch {}
 }
-function qe(e, t) {
+function Ye(e, t) {
 	let n = (e) => Math.hypot(e[0], e[1], e[2]), r = n(e), i = n(t);
 	if (Math.abs(r - 1) > .25 || Math.abs(i - 1) > .25) return {
 		ok: !1,
@@ -1746,7 +1757,7 @@ function qe(e, t) {
 	};
 }
 // src/joycon/VirtualJoyCon.ts
-var Je = {
+var Xe = {
 	dropRate: 0,
 	latencyMs: 8,
 	gyroNoise: .25,
@@ -1756,7 +1767,7 @@ var Je = {
 		-.6,
 		.35
 	]
-}, Ye = {
+}, Ze = {
 	accelOrigin: [
 		-120,
 		85,
@@ -1791,15 +1802,15 @@ var Je = {
 	yMax: 1360,
 	xMin: 1395,
 	yMin: 1405
-}, Xe = class {
+}, Qe = class {
 	vendorId = M;
 	productId;
 	productName;
 	collections = [];
 	opened = !1;
 	faults = {
-		...Je,
-		gyroBias: [...Je.gyroBias]
+		...Xe,
+		gyroBias: [...Xe.gyroBias]
 	};
 	mount = (e) => e;
 	motion = "hold";
@@ -1823,7 +1834,7 @@ var Je = {
 	startedAt = 0;
 	listeners = /* @__PURE__ */ new Set();
 	constructor(e = "L") {
-		this.productId = e === "L" ? N.JOYCON_L : N.JOYCON_R, this.productName = e === "L" ? "Joy-Con (L)" : "Joy-Con (R)", this.spi.set(Le(Ye), L.FACTORY_IMU_CAL), this.spi.set(Pe(J, "L"), L.FACTORY_STICK_L_CAL), this.spi.set(Pe(Y, "R"), L.FACTORY_STICK_R_CAL), this.spi.set([
+		this.productId = e === "L" ? N.JOYCON_L : N.JOYCON_R, this.productName = e === "L" ? "Joy-Con (L)" : "Joy-Con (R)", this.spi.set(Le(Ze), L.FACTORY_IMU_CAL), this.spi.set(Pe(J, "L"), L.FACTORY_STICK_L_CAL), this.spi.set(Pe(Y, "R"), L.FACTORY_STICK_R_CAL), this.spi.set([
 			50,
 			50,
 			50,
@@ -2024,7 +2035,7 @@ var Je = {
 				].map((e) => a[e] + this.faults.gyroBias[e] + r(this.faults.gyroNoise)), m = ze({
 					accel: this.mount(f),
 					gyro: this.mount(p)
-				}, Ye), g = 12 + s * 12, _ = (e, t) => {
+				}, Ze), g = 12 + s * 12, _ = (e, t) => {
 					let n = t < 0 ? t + 65536 : t;
 					o[e] = n & 255, o[e + 1] = n >> 8 & 255;
 				};
@@ -2054,7 +2065,7 @@ function X() {
 		message: "WebHIDはHTTPSか localhost でしか使えません。"
 	};
 }
-var Ze = class {
+var $e = class {
 	devices = [];
 	events = new A(100);
 	version = 0;
@@ -2122,8 +2133,8 @@ var Ze = class {
 	async add(e, t = {}) {
 		let n = this.devices.find((t) => t.hid === e);
 		if (n) return n;
-		let r = new Ue(e, t);
-		r.virtual || Ge(r);
+		let r = new Ge(e, t);
+		r.virtual || qe(r);
 		try {
 			await r.open();
 		} catch (t) {
@@ -2135,17 +2146,17 @@ var Ze = class {
 		return this.changed(), r;
 	}
 	addVirtual(e) {
-		let t = new Xe(e);
+		let t = new Qe(e);
 		return this.add(t, { virtual: !0 });
 	}
 	async remove(e) {
 		await e.close(), this.devices = this.devices.filter((t) => t !== e), this.log("info", `${e.label} を閉じました`), this.changed();
 	}
-}, Qe = new Ze();
+}, et = new $e();
 // src/plugins/joycon.ts
-function $e(e = {}) {
+function tt(e = {}) {
 	let t = {
-		hub: e.hub ?? Qe,
+		hub: e.hub ?? et,
 		tilt: e.tilt ?? "imu"
 	}, n = /* @__PURE__ */ new WeakMap(), r = /* @__PURE__ */ new WeakMap(), i = (e) => {
 		let t = r.get(e);
@@ -2219,7 +2230,7 @@ function $e(e = {}) {
 	};
 }
 // src/plugins/remotePhone.ts
-function et(e) {
+function nt(e) {
 	let t = new BroadcastChannel(e), n = null, r = null;
 	return t.onmessage = (e) => n?.(e.data), queueMicrotask(() => r?.("open")), {
 		send: (e) => t.postMessage(e),
@@ -2228,7 +2239,7 @@ function et(e) {
 		close: () => t.close()
 	};
 }
-function tt(e, t) {
+function rt(e, t) {
 	let n = new e(t, { debug: 0 }), r = null, i = null, a = null;
 	return n.on("open", () => a?.("open")), n.on("connection", (e) => {
 		r = e, e.on("data", (e) => i?.(e)), e.on("open", () => a?.("peer-connected")), e.on("close", () => a?.("closed"));
@@ -2243,7 +2254,7 @@ function tt(e, t) {
 		close: () => n.destroy()
 	};
 }
-function nt(e, t) {
+function it(e, t) {
 	let n = new e(void 0, { debug: 0 }), r = null, i = null, a = null;
 	return n.on("open", () => {
 		r = n.connect(t, {
@@ -2261,13 +2272,13 @@ function nt(e, t) {
 		close: () => n.destroy()
 	};
 }
-function rt(e = 6) {
+function at(e = 6) {
 	let t = "";
 	for (let n = 0; n < e; n++) t += "abcdefghjkmnpqrstuvwxyz23456789"[Math.floor(Math.random() * 31)];
 	return t;
 }
-function it(e) {
-	let t = e.code ?? rt(), n = (e.idPrefix ?? "ttr-") + t, r = null, i = "idle", a = "", o = null, s = null, c = 0, l = null, u = "out", d = {
+function ot(e) {
+	let t = e.code ?? at(), n = (e.idPrefix ?? "ttr-") + t, r = null, i = "idle", a = "", o = null, s = null, c = 0, l = null, u = "out", d = {
 		x: 0,
 		y: 0
 	}, f = 0, p = {}, m = {}, g = /* @__PURE__ */ new Set(), _ = () => g.forEach((e) => e()), v = () => performance.now(), y = (e) => {
@@ -2373,7 +2384,7 @@ function it(e) {
 		};
 	}
 }
-function at(e) {
+function st(e) {
 	let t = e.transport, n = null, r = 0, i = Math.PI / 180, a = (e) => {
 		if (e.beta === null && e.alpha === null) return;
 		let t = re(e.alpha ?? 0, e.beta ?? 0, e.gamma ?? 0);
@@ -2472,7 +2483,7 @@ var Z = {
 	hand: "right",
 	reach: 1.1,
 	aspect: 16 / 9
-}, ot = (e) => ({
+}, ct = (e) => ({
 	x: e === "right" ? .45 : -.45,
 	y: .9
 });
@@ -2490,10 +2501,10 @@ function $(e, t = Q) {
 		confidence: l
 	};
 }
-function st(e, t, n = Q) {
+function lt(e, t, n = Q) {
 	let r = $(e, n);
 	if (!r) return null;
-	let i = t ?? ot(n.hand), a = {
+	let i = t ?? ct(n.hand), a = {
 		x: o((r.rel.x - i.x) / n.reach, -1, 1),
 		y: o((r.rel.y - i.y) / n.reach, -1, 1)
 	}, s = e[Z.NOSE], c = e[Z.L_WRIST], l = e[Z.R_WRIST];
@@ -2504,7 +2515,7 @@ function st(e, t, n = Q) {
 		confidence: r.confidence
 	};
 }
-function ct(e, t = {}) {
+function ut(e, t = {}) {
 	let n = t.hand ?? "right", r = t.aspect ?? 16 / 9, i = .18, a = .5, o = .45, s = Array.from({ length: 33 }, () => ({
 		x: .5,
 		y: .5,
@@ -2545,11 +2556,11 @@ function ct(e, t = {}) {
 		y: ((n === "left" ? u.y : l.y) + .2) / 2
 	}), s;
 }
-var lt = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14", ut = {
+var dt = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14", ft = {
 	lite: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
 	full: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task"
 };
-function dt(e = {}) {
+function pt(e = {}) {
 	let t = {
 		...Q,
 		...e
@@ -2618,10 +2629,10 @@ function dt(e = {}) {
 				try {
 					let s = e.loadVision ? await e.loadVision() : await import(
 						/* @vite-ignore */
-						`${lt}/vision_bundle.mjs`
-), c = await s.FilesetResolver.forVisionTasks(e.wasmBase ?? `${lt}/wasm`), l = (t) => s.PoseLandmarker.createFromOptions(c, {
+						`${dt}/vision_bundle.mjs`
+), c = await s.FilesetResolver.forVisionTasks(e.wasmBase ?? `${dt}/wasm`), l = (t) => s.PoseLandmarker.createFromOptions(c, {
 						baseOptions: {
-							modelAssetPath: e.modelUrl ?? ut[e.model ?? "lite"],
+							modelAssetPath: e.modelUrl ?? ft[e.model ?? "lite"],
 							delegate: t
 						},
 						runningMode: "VIDEO",
@@ -2652,7 +2663,7 @@ function dt(e = {}) {
 			d = !1, a?.getTracks().forEach((e) => e.stop()), a = null, o?.close(), o = null, u = !1, s = null, n = "idle", h();
 		},
 		read() {
-			return s ? st(s, l, t) : null;
+			return s ? lt(s, l, t) : null;
 		},
 		setNeutral() {
 			let e = s ? $(s, t) : null;
@@ -2662,9 +2673,9 @@ function dt(e = {}) {
 	};
 }
 // src/joycon/index.ts
-var ft = /* @__PURE__ */ t({
+var mt = /* @__PURE__ */ t({
 	BUTTONS: () => z,
-	DEFAULT_FAULTS: () => Je,
+	DEFAULT_FAULTS: () => Xe,
 	DEFAULT_IMU_CAL: () => K,
 	DEFAULT_STICK_CAL: () => Ae,
 	FULL_REPORT_INTERVAL_MS: () => 15,
@@ -2672,8 +2683,8 @@ var ft = /* @__PURE__ */ t({
 	IMU_SAMPLES_PER_REPORT: () => 3,
 	INPUT_REPORT: () => F,
 	INPUT_REPORT_LABEL: () => he,
-	JoyConDevice: () => Ue,
-	JoyConHub: () => Ze,
+	JoyConDevice: () => Ge,
+	JoyConHub: () => $e,
 	KIND_LABEL: () => me,
 	NEUTRAL_RUMBLE: () => _e,
 	NINTENDO_VENDOR_ID: () => M,
@@ -2685,10 +2696,10 @@ var ft = /* @__PURE__ */ t({
 	SUBCOMMAND: () => I,
 	SUBCOMMAND_LABEL: () => ge,
 	USER_CAL_MAGIC: () => R,
-	VIRTUAL_IMU_CAL: () => Ye,
+	VIRTUAL_IMU_CAL: () => Ze,
 	VIRTUAL_STICK_CAL_L: () => J,
 	VIRTUAL_STICK_CAL_R: () => Y,
-	VirtualJoyCon: () => Xe,
+	VirtualJoyCon: () => Qe,
 	applyAxisMap: () => Ve,
 	applyStickCalibration: () => Fe,
 	buildRumbleReport: () => be,
@@ -2701,13 +2712,13 @@ var ft = /* @__PURE__ */ t({
 	encodeImuRaw: () => ze,
 	encodeRumble: () => Se,
 	encodeStickCalibration: () => Pe,
-	fitAxisMap: () => qe,
+	fitAxisMap: () => Ye,
 	hex: () => V,
 	hexByte: () => H,
 	isAck: () => De,
-	joyConHub: () => Qe,
+	joyConHub: () => et,
 	kindFromProductId: () => pe,
-	loadAxisMap: () => Ge,
+	loadAxisMap: () => qe,
 	pack12bit9: () => Me,
 	parseButtons: () => Ce,
 	parseDeviceInfo: () => Oe,
@@ -2716,19 +2727,19 @@ var ft = /* @__PURE__ */ t({
 	parseInputReport: () => Ee,
 	parseSpiReadReply: () => ke,
 	parseStick: () => W,
-	saveAxisMap: () => Ke,
+	saveAxisMap: () => Je,
 	spiReadArgs: () => xe,
 	toBytes: () => B,
 	unpack12bit9: () => je
 });
 // src/index.ts
-function pt(e) {
-	let t = te(e), n = $e();
+function ht(e) {
+	let t = te(e), n = tt();
 	return t.use(n), t.use(ce()), t.use(de()), t.use(oe()), {
 		hub: t,
 		joycon: n
 	};
 }
-export { n as BUTTON_IDS, Q as DEFAULT_POSE_MAP, i as DEFAULT_SETTINGS, a as DEG, y as GyroBiasEstimator, s as IDENTITY_QUAT, Ze as JoyConHub, b as LowPass, x as LowPass2, v as MadgwickFilter, k as MotionHub, r as NO_BUTTONS, Z as POSE, A as RingBuffer, E as SWING_FULL_POINTER, T as SWING_FULL_RAD_S, D as SwingDetector, et as broadcastChannelTransport, dt as cameraPlugin, o as clamp, pt as createDefaultHub, te as createMotionHub, at as createRemoteController, X as detectHidSupport, de as deviceMotionPlugin, qe as fitAxisMap, ce as gamepadProvider, h as gravityInSensor, Qe as joyConHub, ft as joycon, $e as joyconProvider, oe as keyboardPlugin, Ge as loadAxisMap, rt as newPairCode, nt as peerJsClientTransport, tt as peerJsHostTransport, j as phoneSensors, ue as phoneTiltScreen, st as poseToReading, u as qConj, d as qFromAxisAngle, f as qFromEuler, g as qFromGravity, l as qMul, c as qNormalize, m as qRotate, p as qToEuler, re as quatFromDeviceOrientation, ie as quatFromXYZW, S as radialDeadzone, it as remotePhonePlugin, C as responseCurve, Ke as saveAxisMap, le as screenAngle, ct as syntheticPose, w as tiltFromGravity, ne as tiltFromOrientation, _ as vLen, $ as wristRelative };
+export { n as BUTTON_IDS, Q as DEFAULT_POSE_MAP, i as DEFAULT_SETTINGS, a as DEG, y as GyroBiasEstimator, s as IDENTITY_QUAT, $e as JoyConHub, b as LowPass, x as LowPass2, v as MadgwickFilter, k as MotionHub, r as NO_BUTTONS, Z as POSE, A as RingBuffer, E as SWING_FULL_POINTER, T as SWING_FULL_RAD_S, D as SwingDetector, nt as broadcastChannelTransport, pt as cameraPlugin, o as clamp, ht as createDefaultHub, te as createMotionHub, st as createRemoteController, X as detectHidSupport, de as deviceMotionPlugin, Ye as fitAxisMap, ce as gamepadProvider, h as gravityInSensor, et as joyConHub, mt as joycon, tt as joyconProvider, oe as keyboardPlugin, qe as loadAxisMap, at as newPairCode, it as peerJsClientTransport, rt as peerJsHostTransport, j as phoneSensors, ue as phoneTiltScreen, lt as poseToReading, u as qConj, d as qFromAxisAngle, f as qFromEuler, g as qFromGravity, l as qMul, c as qNormalize, m as qRotate, p as qToEuler, re as quatFromDeviceOrientation, ie as quatFromXYZW, S as radialDeadzone, ot as remotePhonePlugin, C as responseCurve, Je as saveAxisMap, le as screenAngle, ut as syntheticPose, w as tiltFromGravity, ne as tiltFromOrientation, _ as vLen, $ as wristRelative };
 
 //# sourceMappingURL=motion-sensors.js.map

@@ -18,9 +18,9 @@ describe('仮想Joy-Con と JoyConDevice の通し試験', () => {
     expect(results.map((r) => [r.key, r.ok])).toEqual([
       ['info', true],
       ['cal', true],
+      ['mode', true],
       ['imu', true],
       ['vib', true],
-      ['mode', true],
       ['lights', true],
     ]);
     expect(dev.deviceInfo?.typeLabel).toBe('Joy-Con (L)');
@@ -46,6 +46,22 @@ describe('仮想Joy-Con と JoyConDevice の通し試験', () => {
     expect(s.left.x).toBeCloseTo(0.5, 2);
     expect(s.left.y).toBeCloseTo(-1, 2);
     expect(dev.latestStandard?.buttons.ZL).toBe(true);
+  });
+
+  it('初期化のあとでIMUが止まったら、値が0のまま続いたときに有効にし直す', async () => {
+    const v = new VirtualJoyCon('R');
+    dev = new JoyConDevice(v, { virtual: true });
+    await dev.open();
+    await dev.initialize();
+    await wait(60);
+    v.imuEnabled = false; // 0x30は届き続けるが、IMUの値は0になる
+    await wait(250);
+    expect(dev.imuReenableCount).toBe(0); // 短い0は待つ
+    await wait(400);
+    expect(dev.imuReenableCount).toBe(1);
+    expect(v.imuEnabled).toBe(true);
+    await wait(80);
+    expect(Math.hypot(...dev.imuCorrected!.accel)).toBeCloseTo(1, 1);
   });
 
   it('応答を待っている間に閉じると、すぐに失敗し、閉じた機器へ再送しない', async () => {

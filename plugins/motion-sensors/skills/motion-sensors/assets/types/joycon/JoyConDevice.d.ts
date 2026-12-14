@@ -108,6 +108,12 @@ export declare class JoyConDevice {
     /** バイアス補正・軸変換後の値 */
     imuCorrected: ImuSample | null;
     imuSampleCount: number;
+    /** 0x30のレポートが届いているのにIMUの生値がすべて0のとき、IMUを有効にし直した回数 */
+    imuReenableCount: number;
+    private imuZeroSince;
+    private imuReenableAt;
+    private imuReenabling;
+    private imuWatch;
     private counter;
     private queue;
     private pending;
@@ -133,6 +139,13 @@ export declare class JoyConDevice {
     markDisconnected(): void;
     private handleReport;
     private processImu;
+    /**
+     * IMUが止まっていたら有効にし直す。
+     * 実機では、初期化でACKが返っても、0x30のレポートのIMUの値がすべて0のままになることがある
+     * （MacでOSやブラウザのゲームパッドの機能が同じJoy-Conを扱い、あとから止める場合も含む）。
+     * 0が続いたら0x40 01を送り直す。送りすぎないよう、1秒に1回まで
+     */
+    private watchImu;
     /** スティックを -1..1 で返す */
     sticks(): {
         left: {

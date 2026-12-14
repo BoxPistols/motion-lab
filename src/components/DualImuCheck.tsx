@@ -39,7 +39,10 @@ function DeviceColumn({ d, index }: { d: JoyConDevice; index: number }) {
       </Stack>
       {imuOff && (
         <Alert severity="error" sx={{ mb: 1.5 }}>
-          傾きのセンサーの値が0のままです。レポートは届いていますが、センサーが有効になっていません。「初期化する」を押してください。
+          傾きのセンサーの値が0のままです。レポートは届いていますが、センサーが有効になっていません。
+          {d.imuReenableCount > 0
+            ? `自動で有効にし直しています（${d.imuReenableCount}回目）。数秒たっても直らないときは、Joy-ConのBluetoothの接続を切ってつなぎ直してください。`
+            : '「初期化する」を押してください。'}
         </Alert>
       )}
       {rawSamples && (
