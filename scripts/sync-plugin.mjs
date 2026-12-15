@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dist = resolve(here, '../packages/sensors/dist');
-const assets = resolve(here, '../../plugins/motion-sensors/skills/motion-sensors/assets');
+const assets = resolve(here, '../plugins/motion-sensors/skills/motion-sensors/assets');
 rmSync(assets, { recursive: true, force: true });
 mkdirSync(assets, { recursive: true });
 cpSync(resolve(dist, 'motion-sensors.js'), resolve(assets, 'motion-sensors.js'));

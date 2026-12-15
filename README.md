@@ -8,7 +8,6 @@
 ## 起動
 
 ```bash
-cd motion-lab
 pnpm install
 pnpm dev          # http://localhost:5173
 pnpm dev:https    # スマホのセンサーを試すとき（同じLANから https://<PCのIP>:5173）
@@ -62,8 +61,9 @@ const f = hub.poll(); // f.tilt, f.pressed.primary, f.swing.hit, f.pointer ...
 ```
 
 - `pnpm build:sensors` で `packages/sensors/dist/motion-sensors.js`（依存なしの1ファイル、約67KB）と型定義を作る
-- `pnpm build:plugin` でそれを Claude Code プラグイン（リポジトリ直下の `plugins/motion-sensors/`）に同梱する
-- スマホリモコンの通信の形は卓球ゲームの `controller.html` と同じ。卓球のスマホページでも操作できる
+- `pnpm build:plugin` でそれを Claude Code プラグイン（`plugins/motion-sensors/`）に同梱する
+- スマホリモコンの通信の形は卓球ゲーム（[takkyu-3d-table-tennis](https://github.com/BoxPistols/takkyu-3d-table-tennis)）の `controller.html` と同じ。卓球のスマホページでも操作できる
+- 卓球ゲームは、ビルドした `motion-sensors.js` を自分のリポジトリの `vendor/` に置いて使う。モジュールを直したら、卓球側のファイルも差し替える
 
 ## 構成
 
@@ -91,4 +91,18 @@ src/pages/                     各段階の画面、Camera Lab、スマホリモ
 
 ## 公開
 
-リポジトリ直下の卓球ゲームはビルドなしで Netlify から配信している。Motion Lab はビルドが必要なので、配信するときは別サイトにし、base directory を `motion-lab`、build command を `pnpm build`、publish を `motion-lab/dist` にする。
+Netlify のプロジェクト `motion-lab-dev`（https://motion-lab-dev.netlify.app）。`main` に入ると公開される。設定は `netlify.toml`（build `pnpm build`、publish `dist`）。
+
+## Claude Code プラグイン: motion-sensors
+
+Webゲームにモーション入力（Joy-Con・スマホ・カメラ・Gamepad）を組み込む Skill と、依存なしのセンサーモジュール（1ファイル）をまとめたプラグイン。
+
+```
+/plugin install motion-sensors --marketplace BoxPistols/motion-lab
+```
+
+中身は `plugins/motion-sensors/`。モジュールを作り直したら `pnpm build:plugin` で同梱し直す。
+
+## 履歴
+
+卓球ゲームのリポジトリ（BoxPistols/takkyu-3d-table-tennis）の `motion-lab/`・`plugins/`・`.claude-plugin/` から、履歴ごと切り出した（#9・#16・#19・#21）。
