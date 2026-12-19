@@ -16,13 +16,13 @@ function pairTransport(): [RemoteTransport, RemoteTransport] {
 }
 
 describe('スマホリモコン', () => {
-  it('controller.html と同じ形のメッセージで、傾き・ボタン・スティックが届き、反応を返せる', async () => {
+  it('メッセージで、傾き・ボタン・スティックが届き、反応を返せる', async () => {
     const [hostT, phoneT] = pairTransport();
     const plugin = remotePhonePlugin({ code: 'abcd12', transport: () => hostT });
     const hub = createMotionHub({ settings: { smoothing: 1, deadzone: 0, maxTiltDeg: 30 } });
     hub.use(plugin);
     await plugin.connect!();
-    expect(plugin.channelId).toBe('ttr-abcd12');
+    expect(plugin.channelId).toBe('motion-sensors-abcd12');
 
     const fb: number[] = [];
     const ctl = createRemoteController({ transport: phoneT, onFeedback: (p) => fb.push(p) });
@@ -42,6 +42,35 @@ describe('スマホリモコン', () => {
 
     hub.feedback(0.9, 50);
     expect(fb).toEqual([0.9]);
+  });
+
+  it('古い形の smash / spin も受け取り、知らないボタン名は無視する', async () => {
+    const [hostT, phoneT] = pairTransport();
+    const plugin = remotePhonePlugin({ code: 'abcd12', idPrefix: 'ttr-', transport: () => hostT });
+    const hub = createMotionHub({ settings: { smoothing: 1, deadzone: 0 } });
+    hub.use(plugin);
+    await plugin.connect!();
+    expect(plugin.channelId).toBe('ttr-abcd12');
+
+    phoneT.send({ t: 'hello' });
+    phoneT.send({ t: 'spin' });
+    let f = hub.poll();
+    expect(f.buttons.secondary).toBe(true);
+    expect(f.buttons.primary).toBe(false);
+
+    phoneT.send({ t: 'smash' });
+    phoneT.send({ t: 'tap', id: 'nope' } as unknown as RemoteMessage);
+    f = hub.poll();
+    expect(f.buttons.primary).toBe(true);
+    expect(f.buttons.tertiary).toBe(false);
+  });
+
+  it('送り手の tap は新しい形で送る', () => {
+    const [, phoneT] = pairTransport();
+    const sent: RemoteMessage[] = [];
+    const ctl = createRemoteController({ transport: { ...phoneT, send: (m) => sent.push(m) } });
+    ctl.tap('tertiary');
+    expect(sent).toEqual([{ t: 'tap', id: 'tertiary' }]);
   });
 });
 

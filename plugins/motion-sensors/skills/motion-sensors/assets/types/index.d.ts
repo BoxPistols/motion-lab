@@ -16,7 +16,7 @@ export { gamepadProvider } from './plugins/gamepad';
 export { deviceMotionPlugin } from './plugins/deviceMotion';
 export { phoneSensors, phoneTiltScreen, screenAngle, type PermissionState } from './plugins/deviceMotionStore';
 export { joyconProvider, type JoyConProviderOptions } from './plugins/joycon';
-export { remotePhonePlugin, createRemoteController, broadcastChannelTransport, peerJsHostTransport, peerJsClientTransport, newPairCode, type RemotePhonePlugin, type RemotePhoneOptions, type RemoteTransport, type RemoteMessage, type RemoteController, type PeerCtor, } from './plugins/remotePhone';
+export { remotePhonePlugin, createRemoteController, broadcastChannelTransport, peerJsHostTransport, peerJsClientTransport, newPairCode, DEFAULT_REMOTE_ID_PREFIX, type RemotePhonePlugin, type RemotePhoneOptions, type RemoteTransport, type RemoteMessage, type RemoteController, type PeerCtor, } from './plugins/remotePhone';
 export { cameraPlugin, poseToReading, wristRelative, syntheticPose, POSE, DEFAULT_POSE_MAP, type CameraPlugin, type CameraPluginOptions, type PoseLandmark, type PoseMapOptions, } from './plugins/camera';
 export * as joycon from './joycon/index';
 export { joyConHub, JoyConHub, detectHidSupport } from './joycon/hub';

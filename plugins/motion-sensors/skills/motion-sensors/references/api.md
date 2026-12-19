@@ -69,32 +69,30 @@ hub.subscribe(fn) / hub.getVersion()   // React の useSyncExternalStore に渡�
 | `invertX` `invertY` `swapXY` | false | |
 | `swingThreshold` | 0.35 | 振りとみなす速さ |
 
-## プラグインを書く
+## プラグインの約束事
 
-```ts
-const myPlugin: SensorPlugin = {
-  id: 'my-device',
-  kind: 'virtual',
-  label: '自作デバイス',
-  capabilities: ['tilt', 'buttons'],
-  priority: 45,
-  isSupported: () => ({ ok: 'serial' in navigator, reason: 'Web Serial が必要です' }),
-  isAvailable: () => connected,
-  status: () => ({ status: connected ? 'connected' : 'idle' }),
-  connect: async () => { /* ユーザー操作の中で呼ばれる */ },
-  read: ({ settings }) => ({ tilt: { x, y }, buttons: { primary: pressed } }),
-  setNeutral: () => { /* 今を基準にする */ },
-  hasNeutral: () => true,
-  feedback: (strength, ms) => { /* 振動など */ },
-  subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
-  describe: () => '操作の説明',
-};
-hub.use(myPlugin);
-```
-
-守ること:
+書き方の例は `devices/new-device.md`。守ること:
 
 - `read()` は軽くする（毎フレーム呼ばれる）。センサーのイベントで値を更新しておき、`read()` は最新値を返すだけにする
 - 値の座標は上の決まりに合わせる。傾きは `tiltFromOrientation(q, neutral, settings.maxTiltDeg)` を使うと他の機器とそろう
 - 出せない値は入れない（`undefined`）。`capabilities` と食い違わせない
 - 接続・許可は `connect()` に寄せ、作った時点では求めない
+- 優先度（`priority`）は既存の機器との並び（Joy-Con 50、スマホリモコン 40、カメラ 35、この端末 30、Gamepad 20、キーボード 0）を見て決める
+
+## スマホリモコンの通信の形
+
+JSON を1件ずつ送る。
+
+| 向き | 中身 | 意味 |
+| --- | --- | --- |
+| スマホ → ゲーム | `{t:'hello', face}` | 接続した（`face` は画面を自分に向けて持つか `'in'`、外へ向けるか `'out'`） |
+| スマホ → ゲーム | `{t:'s', q:[x,y,z,w], w:[x,y,z], ts}` | 姿勢（端末 → 地球の四元数）と角速度（rad/s、端末の x・y・z 軸まわり） |
+| スマホ → ゲーム | `{t:'cal', q}` | 「構えを登録」を押した。この姿勢を基準にする |
+| スマホ → ゲーム | `{t:'tap', id}` | ボタンを押した瞬間（`id` は primary / secondary / tertiary / menu） |
+| スマホ → ゲーム | `{t:'btn', id, down}` | ボタンを押している・離した |
+| スマホ → ゲーム | `{t:'mv', x, y}` | 親指パッド（-1..1） |
+| ゲーム → スマホ | `{t:'hit', p}` | 反応。`p`（0..1）の強さでスマホが振動する |
+
+受け手は、古い形の `{t:'smash'}`（primary）と `{t:'spin'}`（secondary）も読む。
+
+姿勢は、ブラウザの `deviceorientation` の角度（alpha・beta・gamma）を W3C の決まり（Z → X' → Y'' の順の回転）で四元数に直したもの。オイラー角のまま送らない（真上を向いたときなどに値が飛ぶ）。

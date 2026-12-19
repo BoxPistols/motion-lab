@@ -5,22 +5,29 @@ import type { ButtonId, SensorPlugin } from '../core/types';
 /**
  * スマホをリモコンにする。スマホのページがセンサー値を送り、ゲームの画面が受け取る。
  *
- * メッセージは卓球ゲームの controller.html と同じ形（そのまま混ぜて使える）:
+ * メッセージ（JSON）:
  *   スマホ → ゲーム
  *     { t:'hello', face }                  接続した
  *     { t:'s', q:[x,y,z,w], w:[x,y,z] }     姿勢（端末→地球）と角速度 [rad/s]
  *     { t:'cal', q:[x,y,z,w] }              構え（基準姿勢）を登録
- *     { t:'smash' } / { t:'spin' }          決定 / サブ（押した瞬間）
+ *     { t:'tap', id }                       押した瞬間（id は ButtonId）
  *     { t:'mv', x, y }                      親指パッド（-1..1）
- *     { t:'btn', id, down }                 押しっぱなしのボタン（Motion Labで追加。卓球側は無視する）
+ *     { t:'btn', id, down }                 押しっぱなしのボタン
  *   ゲーム → スマホ
  *     { t:'hit', p }                        反応（スマホが振動する）
+ *
+ * 受け取りだけ、古い形の { t:'smash' }（primary）と { t:'spin' }（secondary）も読む。
+ * 先にこの形で作った送り手（卓球ゲームの controller.html）と混ぜて使えるようにするため。
  */
+
+/** 接続IDの前置きの既定値。公開の仲介サーバーで、ほかのアプリと名前が重ならないようにする */
+export const DEFAULT_REMOTE_ID_PREFIX = 'motion-sensors-';
 
 export type RemoteMessage =
   | { t: 'hello'; face?: 'in' | 'out' }
   | { t: 's'; q: number[]; w: number[]; ts?: number }
   | { t: 'cal'; q: number[]; face?: 'in' | 'out' }
+  | { t: 'tap'; id: ButtonId }
   | { t: 'smash' }
   | { t: 'spin' }
   | { t: 'mv'; x: number; y?: number }
@@ -123,6 +130,8 @@ export function peerJsClientTransport(Peer: PeerCtor, hostId: string): RemoteTra
   };
 }
 
+const BUTTON_IDS: readonly ButtonId[] = ['primary', 'secondary', 'tertiary', 'menu'];
+
 export function newPairCode(len = 6) {
   const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
   let s = '';
@@ -133,7 +142,7 @@ export function newPairCode(len = 6) {
 export interface RemotePhoneOptions {
   /** 4〜8文字の英小文字と数字。省略すると作る */
   code?: string;
-  /** 接続IDの前置き。卓球ゲームと同じ 'ttr-' にすると controller.html で操作できる */
+  /** 接続IDの前置き（既定は DEFAULT_REMOTE_ID_PREFIX）。送り手と受け手で同じにする */
   idPrefix?: string;
   /** code から送受信の部品を作る */
   transport: (channelId: string) => RemoteTransport;
@@ -151,7 +160,7 @@ export type RemotePhonePlugin = SensorPlugin & {
 /** ゲーム（受け手）側のプラグイン */
 export function remotePhonePlugin(opts: RemotePhoneOptions): RemotePhonePlugin {
   const code = opts.code ?? newPairCode();
-  const channelId = (opts.idPrefix ?? 'ttr-') + code;
+  const channelId = (opts.idPrefix ?? DEFAULT_REMOTE_ID_PREFIX) + code;
   let transport: RemoteTransport | null = null;
   let st: 'idle' | 'connecting' | 'connected' | 'error' = 'idle';
   let message = '';
@@ -191,6 +200,9 @@ export function remotePhonePlugin(opts: RemotePhoneOptions): RemotePhonePlugin {
         if (Array.isArray(m.q)) neutral = gravityInSensor(quatFromXYZW(m.q));
         notify();
         break;
+      case 'tap':
+        if (BUTTON_IDS.includes(m.id)) pulseUntil[m.id] = now() + 150;
+        break;
       case 'smash':
         pulseUntil.primary = now() + 150;
         break;
@@ -201,7 +213,7 @@ export function remotePhonePlugin(opts: RemotePhoneOptions): RemotePhonePlugin {
         stick = { x: Math.max(-1, Math.min(1, m.x)), y: Math.max(-1, Math.min(1, m.y ?? 0)) };
         break;
       case 'btn':
-        held[m.id] = !!m.down;
+        if (BUTTON_IDS.includes(m.id)) held[m.id] = !!m.down;
         break;
     }
   };
@@ -291,6 +303,7 @@ export interface RemoteControllerOptions {
 
 /**
  * スマホのページで使う送り手。start() はボタンのクリックの中で呼ぶ（iOSのセンサー許可のため）。
+ * センサーが断られると start() は例外を投げるが、接続の知らせは先に送るので、ボタンとパッドは使える。
  */
 export function createRemoteController(opts: RemoteControllerOptions) {
   const t = opts.transport;
@@ -326,11 +339,12 @@ export function createRemoteController(opts: RemoteControllerOptions) {
       type Req = { requestPermission?: () => Promise<'granted' | 'denied'> };
       const M = (window as unknown as { DeviceMotionEvent?: Req }).DeviceMotionEvent;
       const O = (window as unknown as { DeviceOrientationEvent?: Req }).DeviceOrientationEvent;
+      // 先に接続を知らせる。センサーが断られても、ボタンとパッドは使える
+      t.send({ t: 'hello', face: opts.face ?? 'out' });
       if (typeof M?.requestPermission === 'function' && (await M.requestPermission()) !== 'granted') throw new Error('動きのセンサーが許可されていません');
       if (typeof O?.requestPermission === 'function' && (await O.requestPermission()) !== 'granted') throw new Error('向きのセンサーが許可されていません');
       window.addEventListener('deviceorientation', onOrientation);
       window.addEventListener('devicemotion', onMotion);
-      t.send({ t: 'hello', face: opts.face ?? 'out' });
     },
     stop() {
       window.removeEventListener('deviceorientation', onOrientation);
@@ -340,8 +354,8 @@ export function createRemoteController(opts: RemoteControllerOptions) {
     calibrate() {
       if (q) t.send({ t: 'cal', q, face: opts.face ?? 'out' });
     },
-    tap(kind: 'primary' | 'secondary') {
-      t.send({ t: kind === 'primary' ? 'smash' : 'spin' });
+    tap(id: ButtonId) {
+      t.send({ t: 'tap', id });
     },
     button(id: ButtonId, down: boolean) {
       t.send({ t: 'btn', id, down });

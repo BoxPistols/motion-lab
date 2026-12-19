@@ -1,11 +1,11 @@
 ---
 name: motion-sensors
-description: Webゲームやツールに、体や機器の動きで操作する入力（Joy-Con / スマホの傾き / スマホをリモコンにする / カメラで体の動き / Gamepad / キーボード）を組み込むときに使う。傾けて操作する、振って打つ、手を動かしてカーソルを動かす、どの機器でも同じ操作にそろえる、実機なしで動きを確かめる、といった依頼で読む。同梱のセンサーモジュール（依存なしの1ファイル）を使い、機器ごとの違いを MotionFrame という1つの形に吸収する。
+description: ブラウザのゲームやツールに、体や機器の動きで操作する入力を組み込むときに使う。Joy-Con（WebHID）、スマホの傾き（DeviceOrientation / DeviceMotion、gyro、accelerometer）、スマホをリモコンにする（WebRTC）、カメラで体の動き（MediaPipe）、Gamepad、キーボードを、MotionFrame という1つの形にそろえる依存なしのモジュールを同梱する。傾けて操作する（tilt）、振って打つ（swing）、手でカーソルを動かす、ラケットや剣の向きをそのまま使う、実機なしで動きを確かめる、新しいセンサー機器（IMU）を段階ごとに確かめて組み込む、といった依頼で読む。ネイティブアプリ（Unity・iOS/Android の SDK）、VR ヘッドセット（WebXR）、マウスやタッチだけの操作には使わない。
 ---
 
 # モーション入力の組み込み（motion-sensors）
 
-外部入力をプラグインとして1つのハブに登録し、ゲームは毎フレーム `hub.poll()` の `MotionFrame` だけを読む。機器ごとの処理をゲームに書かない。
+機器ごとの違いを1つのハブで吸収し、ゲームは毎フレーム `hub.poll()` が返す `MotionFrame` だけを読む。機器ごとの処理をゲームに書かない。
 
 ```
 Joy-Con(WebHID) ─┐
@@ -15,97 +15,114 @@ Joy-Con(WebHID) ─┐
 Gamepad/キーボード┘
 ```
 
-## 手順
+## まず決めること
 
-### 1. 操作を決める
+### 1. 依頼はどれか
 
-依頼から「何で操作するか」ではなく「どう動かすか」を先に決め、MotionFrame のどの値を読むかに落とす。
-
-| 動き | 読む値 | 対応する機器 |
+| 依頼 | 進め方 | 読む資料 |
 | --- | --- | --- |
-| 傾ける（迷路・ハンドル・バランス） | `tilt` | Joy-Con / スマホ / スマホリモコン / カメラ / Gamepad / キーボード |
+| 対応済みの機器で操作を付けたい | 下の「組み込みの手順」 | `references/mapping.md` と、使う機器の `references/devices/*.md` |
+| まだ対応していない機器を使いたい | 段階ごとに確かめて組み込む | `references/method.md` → `references/devices/new-device.md` |
+| 動きがおかしい・ずれる・つながらない | 確かめるための画面で切り分ける | `references/method.md` の「切り分け」と、その機器の資料 |
+
+### 2. どう動かすか
+
+「何で操作するか」より先に「どう動かすか」を決め、読む値に落とす。
+
+| 動き | 読む値 | 出せる機器 |
+| --- | --- | --- |
+| 傾ける（迷路・ハンドル・バランス） | `tilt` | すべて |
 | 振る（打つ・投げる・振る） | `swing.hit` `swing.peak` `swing.dir` | Joy-Con / スマホ / スマホリモコン / カメラ |
-| 指す・なぞる（カーソル・位置合わせ） | `pointer` | カメラ |
+| 指す・なぞる（カーソル） | `pointer` | カメラ |
 | 向きをそのまま使う（3Dの剣・ラケット） | `orientation` `angularVelocity` | Joy-Con / スマホ / スマホリモコン |
 | 押す | `pressed.primary` など4つ | すべて |
 
-モーション機器が無い人も遊べるよう、キーボードかGamepadでも同じ操作ができる形にする（`tilt` と `buttons` はすべての機器が出す）。具体例は `references/recipes.md`。
+ゲームごとの割り当て（卓球、飛行、投げる、音楽）と実装例は `references/mapping.md`。
 
-### 2. モジュールを置く
+### 3. 機器が無い人も遊べるか
 
-`assets/motion-sensors.js` は依存なしのESモジュール1ファイル（約70KB。先頭に版とライセンスの表記、`import { VERSION }` で版を読める）。対象プロジェクトにコピーする。
+モーション機器が無くても、キーボードかGamepadで最後まで遊べる形にする。`tilt` と `buttons` はすべての機器が出す。
 
-- バンドラーがある（Vite / Next.js など）: `src/lib/motion-sensors.js` などに置き、型が欲しければ `assets/types/` も一緒に置いて `motion-sensors.d.ts` から `export * from './types/index'` する
-- ビルドなしのHTML: 同じフォルダに置いて `<script type="module">` から `import { ... } from './motion-sensors.js'`
+## 組み込みの手順
 
-外部ライブラリは要らない。カメラはMediaPipeを実行時にCDNから読み込み、スマホリモコンでWebRTCを使うときだけPeerJSを呼び出し側で読み込んで渡す。
+### 1. モジュールを置く
 
-### 3. ハブを作り、プラグインを登録する
+`assets/motion-sensors.js` は依存なしのESモジュール1ファイル（約70KB。先頭に版とライセンスの表記）。対象プロジェクトにコピーし、`LICENSE` も一緒に置く。
+
+- バンドラーがある（Vite / Next.js など）: `src/lib/motion-sensors.js` などに置く。型が欲しければ `assets/types/` も置き、`motion-sensors.d.ts` から `export * from './types/index'` する
+- ビルドなしのHTML: 同じフォルダに置き、`<script type="module">` から `import { ... } from './motion-sensors.js'`
+- 版は `import { VERSION } from './motion-sensors.js'` で読める。不具合の報告に入れる
+
+外部ライブラリは要らない。カメラは MediaPipe を実行時に読み込み、スマホリモコンで WebRTC を使うときだけ PeerJS を呼び出し側で読み込んで渡す。
+
+### 2. ハブを作り、機器を登録する
 
 ```js
 import { createDefaultHub, cameraPlugin } from './motion-sensors.js';
 
 const { hub, joycon } = createDefaultHub({ storageKey: 'my-game.motion' }); // Joy-Con / Gamepad / この端末 / キーボード
-const camera = cameraPlugin({ hand: 'right' });
-hub.use(camera); // 必要なものだけ足す
+hub.use(cameraPlugin({ hand: 'right' }));                                  // 必要なものだけ足す
 ```
 
-選択は既定で「自動」（使えるものの中で優先度の高い順: Joy-Con 50 → スマホリモコン 40 → カメラ 35 → この端末 30 → Gamepad 20 → キーボード 0）。利用者に選ばせるときは `hub.sources()` を並べ、`hub.setActive(id)` を呼ぶ。
+既定は「自動」で、使えるものの中から優先度の高い順に選ぶ（Joy-Con 50 → スマホリモコン 40 → カメラ 35 → この端末 30 → Gamepad 20 → キーボード 0）。利用者に選ばせるときは `hub.sources()` を並べて `hub.setActive(id)` を呼ぶ。
 
-### 4. 接続と許可の画面を作る
+### 3. 接続と許可はボタンから
 
-ブラウザの決まりで、次はボタンのクリックの中でしか呼べない。ページを開いた直後に自動で呼ばない。
+ブラウザの決まりで、機器の選択と許可はクリックの中でしか求められない。ページを開いた直後に呼ばない。HTTPS（か localhost）が要る。
 
-- Joy-Con: `joyConHub.request()`（デバイス選択ダイアログ）。PCのChrome / Edgeのみ
-- この端末のセンサー: `plugin.connect()`（iOSの許可ダイアログ）。HTTPSが必要
-- カメラ: `camera.connect()`（カメラの許可）。HTTPSが必要
+- Joy-Con: `joyConHub.request()`（PCの Chrome / Edge のみ）
+- この端末のセンサー: `plugin.connect()`（iPhone の許可ダイアログ）
+- カメラ: `camera.connect()`
 
-`plugin.isSupported()` が `{ ok: false, reason }` を返す機器は、ボタンを出さずに理由を見せる。接続の状態は `plugin.status()`、変化は `hub.subscribe(fn)` で受け取る（Reactなら `useSyncExternalStore(hub.subscribe, hub.getVersion)`）。
+`plugin.isSupported()` が `{ ok: false, reason }` を返す機器はボタンを出さずに理由を見せる。状態の変化は `hub.subscribe(fn)` で受け取る（React なら `useSyncExternalStore(hub.subscribe, hub.getVersion)`）。
 
-### 5. 毎フレーム読む
+### 4. 毎フレーム1回だけ読む
 
 ```js
 function tick(dt) {
-  const f = hub.poll();                       // 1フレームに1回だけ呼ぶ（押した瞬間の判定が狂うため）
+  const f = hub.poll();                       // 1フレームに1回。複数の場所から呼ばない
   ball.vx += f.tilt.x * G * dt;               // x: 右が+
   ball.vy += f.tilt.y * G * dt;               // y: 下（手前）が+
   if (f.pressed.primary) start();
   if (f.swing.hit) hit(f.swing.peak, f.swing.dir);
-  if (collided) hub.feedback(0.6, 80);        // 振動（Joy-Con・Gamepad・スマホ）。間引いて呼ぶ
+  if (collided) hub.feedback(0.6, 80);        // 振動。100ms以上あけて呼ぶ
 }
 ```
 
-`poll()` を複数の場所から呼ばない。必要なら1か所で呼び、結果を配る。
+センサーは毎秒60〜200回届く。届くたびに画面の状態（React の state など）を書き換えない。
 
-### 6. 基準姿勢（水平）を決めさせる
+### 5. 構えを登録させる
 
-モーション系は持ち方が人によって違う。開始前に「構えて水平にする」ボタンを置き、`hub.setNeutral()` を呼ぶ。未設定かどうかは `hub.activeSource()?.hasNeutral?.()` で分かる。Joy-Conは加えて、置いたまま約3秒でジャイロのゼロ点を補正する（`device.gyroBias.start(600)`）と、姿勢のずれが減る。
+持ち方は人によって違う。開始前に「構えて水平にする」ボタンを置き、`hub.setNeutral()` を呼ぶ。角度は構えとの差で読む。Joy-Con のジャイロのゼロ点は、止めている間に自動で測り続ける。
 
-### 7. 実機なしで確かめる
+### 6. 実機なしで確かめる
 
-実機を用意できないときも、同じコードの道筋で確かめる。確かめた結果を報告するときは、実機で確かめたか、以下の仮想入力で確かめたかを分けて書く。
+同じコードの道筋に、仮想の機器を差し込んで確かめる。やり方は機器ごとの資料にある（Joy-Con は実機と同じバイト列を返す仮想デバイス、カメラは合成した骨格、スマホリモコンは同じブラウザの別タブ）。
 
-- Joy-Con: `joyConHub.addVirtual('L')` は実機と同じHIDのバイト列を返す仮想デバイス。`device.hid.setPose(roll, pitch)` `setButton('A', true)` で操作でき、応答の取りこぼし（`faults.dropRate`）も入れられる
-- カメラ: `camera.simulate()` のあと `camera.pushLandmarks(syntheticPose({ x, y }))` で骨格を入れる
-- スマホリモコン: `broadcastChannelTransport` で同じブラウザの別タブを送り手にする。PCでは `controller.sendPose(q)` で姿勢を送れる
-- 自動テスト: `createMotionHub({ now: () => t })` で時刻を固定し、試験用プラグイン（`read()` が値を返すだけのもの）を `hub.use()` する
+報告では **実機で確かめたこと・仮想で確かめたこと・確かめていないこと** を分けて書く。手応え（遅れ・角度・強さ）は自動では確かめられないので、本人に試してもらって聞く。
 
-### 8. 仕上げの確認
+### 7. 仕上げの確認
 
 - [ ] モーション機器が無くても、キーボードかGamepadで最後まで遊べる
 - [ ] 許可・接続はボタンから。断られたとき・非対応のときの文言がある
-- [ ] HTTPSで配信する（センサー・カメラ・WebHIDの条件）
-- [ ] 「水平にする」がある。感度・デッドゾーン・反転を変えられる（`hub.update({...})`。`storageKey` を渡すと保存される）
-- [ ] 振動は間引いている（100ms以上あける）
-- [ ] カメラの映像を外へ送っていない、と画面に書いてある
+- [ ] HTTPS で配信する
+- [ ] 「水平にする」がある。感度・デッドゾーン・反転を変えられる（`hub.update({...})`）
+- [ ] 振動を間引いている
+- [ ] 値を外へ送るかどうかを画面に書いてある（カメラの映像は端末の中だけで処理する。スマホリモコンは公開の仲介サーバーを使う）
+
+## 切り分けに使う画面
+
+動きがおかしいときは、ゲームの外で機器だけを確かめる。Motion Lab（https://motion-lab-dev.netlify.app ）は同じモジュールで動いていて、Joy-Con の生の報告、読み解いた値、姿勢、ハブの出力を段ごとに見られる。そこで正しければゲーム側、おかしければ機器側の問題と分けられる。自分のアプリにも、値を写して送れる確認用の表示を用意しておく。
 
 ## 新しい機器に対応する
 
-`SensorPlugin` を実装して `hub.use()` に渡すだけで、ゲーム側は変えなくてよい。複数台を出す機器は `SensorProvider`（`sources()` を持つ）にする。書き方と座標の決まりは `references/api.md`。
+`SensorPlugin` を実装して `hub.use()` に渡せば、ゲーム側は変えなくてよい。進め方は `references/method.md`、書き方は `references/devices/new-device.md`、守る約束事は `references/api.md`。
 
-## 参照
+## 資料
 
-- `references/api.md` — MotionFrame・設定・プラグインの契約・座標の決まり
-- `references/devices.md` — 機器ごとの条件と注意（Joy-Conのプロトコル、スマホの許可、リモコンの通信の形、カメラの変換）
-- `references/recipes.md` — 傾け・振り・指すの実装例
+- `references/method.md` — 未知の機器を段階ごとに確かめて組み込む方法と、機器を問わない決まり
+- `references/api.md` — MotionFrame・設定・座標・プラグインの約束事・スマホリモコンの通信の形
+- `references/mapping.md` — 動きから操作への割り当てと実装例
+- `references/devices/` — `joycon.md` `phone.md` `remote-phone.md` `camera.md` `gamepad-keyboard.md` `new-device.md`
 - `assets/motion-sensors.js` / `assets/types/` — 同梱のモジュールと型定義
+- `templates/controller.html` — スマホリモコンの送り手のページ（ビルドなし）

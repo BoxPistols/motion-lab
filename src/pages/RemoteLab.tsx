@@ -32,7 +32,7 @@ export default function RemoteLab() {
       <PageHeader
         stage="Remote"
         title="スマホをリモコンにする"
-        goal="スマホのページが姿勢・角速度・ボタンを送り、この画面（ゲーム側）が受け取ります。通信の形は卓球ゲームの controller.html と同じなので、どちらのスマホページでも操作できます。"
+        goal="スマホのページが姿勢・角速度・ボタンを送り、この画面（ゲーム側）が受け取ります。スマホでは、この画面に出るリンクから送り手のページを開くか、そのページにコードを入れます。"
       />
       <Grid container spacing={2.5}>
         <Grid size={{ xs: 12, md: 6 }}>
@@ -75,7 +75,7 @@ export default function RemoteLab() {
                 </Stack>
                 {mode === 'peer' && (
                   <Alert severity="info" variant="outlined" sx={{ mt: 1.5 }}>
-                    スマホのセンサーはHTTPSでしか使えません。公開したURLか、<code>pnpm dev:https</code> で開いたページで試してください。卓球ゲームのスマホページ（controller.html）にこのコードを入れてもつながります。
+                    スマホのセンサーはHTTPSでしか使えません。公開したURLか、<code>pnpm dev:https</code> で開いたページで試してください。
                   </Alert>
                 )}
               </Box>

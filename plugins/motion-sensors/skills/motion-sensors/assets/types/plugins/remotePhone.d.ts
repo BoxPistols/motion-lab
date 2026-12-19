@@ -3,17 +3,22 @@ import type { ButtonId, SensorPlugin } from '../core/types';
 /**
  * スマホをリモコンにする。スマホのページがセンサー値を送り、ゲームの画面が受け取る。
  *
- * メッセージは卓球ゲームの controller.html と同じ形（そのまま混ぜて使える）:
+ * メッセージ（JSON）:
  *   スマホ → ゲーム
  *     { t:'hello', face }                  接続した
  *     { t:'s', q:[x,y,z,w], w:[x,y,z] }     姿勢（端末→地球）と角速度 [rad/s]
  *     { t:'cal', q:[x,y,z,w] }              構え（基準姿勢）を登録
- *     { t:'smash' } / { t:'spin' }          決定 / サブ（押した瞬間）
+ *     { t:'tap', id }                       押した瞬間（id は ButtonId）
  *     { t:'mv', x, y }                      親指パッド（-1..1）
- *     { t:'btn', id, down }                 押しっぱなしのボタン（Motion Labで追加。卓球側は無視する）
+ *     { t:'btn', id, down }                 押しっぱなしのボタン
  *   ゲーム → スマホ
  *     { t:'hit', p }                        反応（スマホが振動する）
+ *
+ * 受け取りだけ、古い形の { t:'smash' }（primary）と { t:'spin' }（secondary）も読む。
+ * 先にこの形で作った送り手（卓球ゲームの controller.html）と混ぜて使えるようにするため。
  */
+/** 接続IDの前置きの既定値。公開の仲介サーバーで、ほかのアプリと名前が重ならないようにする */
+export declare const DEFAULT_REMOTE_ID_PREFIX = "motion-sensors-";
 export type RemoteMessage = {
     t: 'hello';
     face?: 'in' | 'out';
@@ -26,6 +31,9 @@ export type RemoteMessage = {
     t: 'cal';
     q: number[];
     face?: 'in' | 'out';
+} | {
+    t: 'tap';
+    id: ButtonId;
 } | {
     t: 'smash';
 } | {
@@ -79,7 +87,7 @@ export declare function newPairCode(len?: number): string;
 export interface RemotePhoneOptions {
     /** 4〜8文字の英小文字と数字。省略すると作る */
     code?: string;
-    /** 接続IDの前置き。卓球ゲームと同じ 'ttr-' にすると controller.html で操作できる */
+    /** 接続IDの前置き（既定は DEFAULT_REMOTE_ID_PREFIX）。送り手と受け手で同じにする */
     idPrefix?: string;
     /** code から送受信の部品を作る */
     transport: (channelId: string) => RemoteTransport;
@@ -102,6 +110,7 @@ export interface RemoteControllerOptions {
 }
 /**
  * スマホのページで使う送り手。start() はボタンのクリックの中で呼ぶ（iOSのセンサー許可のため）。
+ * センサーが断られると start() は例外を投げるが、接続の知らせは先に送るので、ボタンとパッドは使える。
  */
 export declare function createRemoteController(opts: RemoteControllerOptions): {
     readonly sent: number;
@@ -109,7 +118,7 @@ export declare function createRemoteController(opts: RemoteControllerOptions): {
     start(): Promise<void>;
     stop(): void;
     calibrate(): void;
-    tap(kind: 'primary' | 'secondary'): void;
+    tap(id: ButtonId): void;
     button(id: ButtonId, down: boolean): void;
     move(x: number, y: number): void;
     /** センサーが無い環境（PCの試験）で姿勢を直接送る */
