@@ -1,6 +1,7 @@
 import { type ControllerKind } from './constants';
 import { type DeviceInfo, type ImuCalibration, type ImuSample, type ParsedReport, type StandardHeader, type StickCalibration } from './protocol';
-import { GyroBiasEstimator, MadgwickFilter } from '../core/filters';
+import { ReportRateMeter, StillAccelMeter } from '../core/diagnostics';
+import { GyroBiasEstimator, MadgwickFilter, type GyroBiasAutoOptions } from '../core/filters';
 import type { Vec3 } from '../core/math';
 import { RingBuffer } from '../core/RingBuffer';
 /** 実機の HIDDevice と仮想デバイスの共通部分 */
@@ -66,6 +67,16 @@ export interface ImuHistoryEntry {
 export type SubcommandError = Error & {
     subcommand: number;
 };
+/** 1サンプルの時間幅 [秒]。1回の報告に、5msおきの3サンプルが載る */
+export declare const IMU_SAMPLE_DT: number;
+export interface JoyConDeviceOptions {
+    virtual?: boolean;
+    /**
+     * ジャイロのゼロ点を、止めている間に測り続けるか。既定は true。
+     * 細かい決まりを変えるときはオブジェクトで渡す。false なら gyroBias.start() で測ったときだけ変わる
+     */
+    autoGyroBias?: boolean | GyroBiasAutoOptions;
+}
 export declare class JoyConDevice {
     readonly id: string;
     readonly hid: HIDDeviceLike;
@@ -108,6 +119,17 @@ export declare class JoyConDevice {
     /** バイアス補正・軸変換後の値 */
     imuCorrected: ImuSample | null;
     imuSampleCount: number;
+    /**
+     * 姿勢の計算に使う1サンプルの時間幅を、センサーの間隔（IMU_SAMPLE_DT）で固定するか。既定は true。
+     * false にすると、報告が届いた時刻の間隔から求める（以前の動き）。画面の処理が重いと報告がまとめて届き、
+     * 速く回している間のサンプルに違う時間幅が掛かって、振るたびに向きがずれていく
+     */
+    fixedSampleTime: boolean;
+    /** 0x30 の報告の届き方（2秒ごと） */
+    readonly reportRate: ReportRateMeter;
+    /** 止まっているときの加速度の大きさ（換算の誤りを見つけるため） */
+    readonly stillAccel: StillAccelMeter;
+    private accelWarned;
     /** 0x30のレポートが届いているのにIMUの生値がすべて0のとき、IMUを有効にし直した回数 */
     imuReenableCount: number;
     private imuZeroSince;
@@ -122,9 +144,7 @@ export declare class JoyConDevice {
     private listeners;
     private reportListeners;
     private readonly onInput;
-    constructor(hid: HIDDeviceLike, opts?: {
-        virtual?: boolean;
-    });
+    constructor(hid: HIDDeviceLike, opts?: JoyConDeviceOptions);
     get label(): string;
     /** Lのスティックを持つか（Joy-Con Rには無い） */
     get hasLeftStick(): boolean;
@@ -139,6 +159,7 @@ export declare class JoyConDevice {
     markDisconnected(): void;
     private handleReport;
     private processImu;
+    private warnAccel;
     /**
      * IMUが止まっていたら有効にし直す。
      * 実機では、初期化でACKが返っても、0x30のレポートのIMUの値がすべて0のままになることがある

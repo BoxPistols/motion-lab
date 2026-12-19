@@ -1,4 +1,4 @@
-import { JoyConDevice, type HIDDeviceLike } from './JoyConDevice';
+import { JoyConDevice, type HIDDeviceLike, type JoyConDeviceOptions } from './JoyConDevice';
 import { RingBuffer } from '../core/RingBuffer';
 export interface HubEvent {
     t: number;
@@ -35,9 +35,7 @@ declare class JoyConHub {
     request(): Promise<JoyConDevice[]>;
     /** 以前に許可したデバイスを開き直す */
     restore(): Promise<JoyConDevice[]>;
-    add(hid: HIDDeviceLike, opts?: {
-        virtual?: boolean;
-    }): Promise<JoyConDevice | null>;
+    add(hid: HIDDeviceLike, opts?: JoyConDeviceOptions): Promise<JoyConDevice | null>;
     addVirtual(side: 'L' | 'R'): Promise<JoyConDevice | null>;
     remove(d: JoyConDevice): Promise<void>;
 }

@@ -24,7 +24,7 @@ export class MadgwickFilter {
 
   /**
    * @param gyro 角速度 [rad/s]
-   * @param accel 加速度（単位は任意。向きだけ使う）
+   * @param accel 加速度 [G]。向きを補正に使い、大きさが 1G から 0.6 以上外れているサンプルでは補正しない
    * @param dt 秒
    */
   update(gyro: Vec3, accel: Vec3, dt: number) {
@@ -74,37 +74,88 @@ export class MadgwickFilter {
   }
 }
 
+/** ゼロ点を止めている間に測り続けるときの決まり */
+export interface GyroBiasAutoOptions {
+  /** まだゼロ点が無いときの1回目に集めるサンプル数（Joy-Conは約200サンプル/秒） */
+  firstSamples?: number;
+  /** 2回目以降に1回で集めるサンプル数 */
+  windowSamples?: number;
+  /** ゼロ点として受け入れる大きさの上限 [deg/s]。これより大きいのは、ゆっくり回していたとみなす */
+  maxAbs?: number;
+  /** 前のゼロ点からこれ以内の値は、すぐ採る [deg/s] */
+  step?: number;
+  /** 前のゼロ点から離れた値は、近い値がこの回数続いてから採る */
+  hold?: number;
+}
+
+const AUTO_DEFAULTS: Required<GyroBiasAutoOptions> = { firstSamples: 600, windowSamples: 200, maxAbs: 5, step: 1, hold: 5 };
+
+/** 止めている間に測った1回分の結果 */
+export interface GyroBiasAutoResult extends GyroBiasResult {
+  /** accepted: 採った / moving: 動いていた / too-large: 大きすぎる / holding: 前の値から離れているので、続くのを待っている */
+  reason: 'accepted' | 'moving' | 'too-large' | 'holding';
+}
+
+/** ばらつきがこれ未満なら止まっていたとみなす [deg/s] */
+const STILL_STD = 1.5;
+
 /**
  * ジャイロのゼロ点（静止しているのに出る角速度）を求める。
  * 静止中のサンプルを集めて平均する。
+ *
+ * `start()` は1回だけ測る（測った値が止まっていれば必ず採る）。
+ * `startAuto()` は止めている間に測り続け、止まっていた区間だけを採る。つないだ直後に動かしていても、
+ * あとで止めたときにゼロ点が入り、温度などでゼロ点が動いても追いつく。
+ * ゆっくり一定に回している区間はばらつきが小さく「止まっている」に見えるので、
+ * 大きすぎる値は採らず、前の値から離れた値は同じ値が続くまで採らない。
  */
 export class GyroBiasEstimator {
   bias: Vec3 = [0, 0, 0];
   calibrated = false;
+  /** 測り続ける設定。null なら測り続けない */
+  auto: Required<GyroBiasAutoOptions> | null = null;
+  /** 測り続けた直近の1回の結果（確認用） */
+  lastAuto: GyroBiasAutoResult | null = null;
   private sum: Vec3 = [0, 0, 0];
   private sumSq: Vec3 = [0, 0, 0];
   private count = 0;
   private target = 0;
+  private manual = false;
+  private cand: { v: Vec3; n: number } | null = null;
   private onDone?: (r: GyroBiasResult) => void;
 
   get collecting() {
     return this.target > 0;
   }
 
+  /** start() で測っている途中か（測り続けているだけなら false） */
+  get collectingManual() {
+    return this.target > 0 && this.manual;
+  }
+
   get progress() {
     return this.target > 0 ? this.count / this.target : this.calibrated ? 1 : 0;
   }
 
-  /** samples個のサンプルで平均を取る（Joy-Conは約200サンプル/秒） */
+  /** samples個のサンプルで平均を取る（Joy-Conは約200サンプル/秒）。測り続けている途中でも、こちらを先にする */
   start(samples: number, onDone?: (r: GyroBiasResult) => void) {
-    this.sum = [0, 0, 0];
-    this.sumSq = [0, 0, 0];
-    this.count = 0;
-    this.target = samples;
+    this.begin(samples, true);
     this.onDone = onDone;
   }
 
-  /** gyro: deg/s。キャリブレーション中は平均に足し、補正済みの値を返す */
+  /** 止めている間に測り続ける */
+  startAuto(opts: GyroBiasAutoOptions = {}) {
+    this.auto = { ...AUTO_DEFAULTS, ...opts };
+    if (!this.collecting) this.beginAuto();
+  }
+
+  stopAuto() {
+    this.auto = null;
+    this.cand = null;
+    if (!this.manual) this.target = 0;
+  }
+
+  /** gyro: deg/s。集めている間は平均に足す。補正済みの値を返す */
   push(gyro: Vec3): Vec3 {
     if (this.target > 0) {
       for (let i = 0; i < 3; i++) {
@@ -112,17 +163,7 @@ export class GyroBiasEstimator {
         this.sumSq[i] += gyro[i] * gyro[i];
       }
       this.count++;
-      if (this.count >= this.target) {
-        const mean = this.sum.map((s) => s / this.count) as Vec3;
-        const std = this.sumSq.map((s, i) => Math.sqrt(Math.max(0, s / this.count - mean[i] * mean[i]))) as Vec3;
-        const still = std.every((s) => s < 1.5);
-        if (still) {
-          this.bias = mean;
-          this.calibrated = true;
-        }
-        this.target = 0;
-        this.onDone?.({ ok: still, bias: mean, std });
-      }
+      if (this.count >= this.target) this.finish();
     }
     return [gyro[0] - this.bias[0], gyro[1] - this.bias[1], gyro[2] - this.bias[2]];
   }
@@ -131,6 +172,67 @@ export class GyroBiasEstimator {
     this.bias = [0, 0, 0];
     this.calibrated = false;
     this.target = 0;
+    this.manual = false;
+    this.cand = null;
+    this.lastAuto = null;
+    if (this.auto) this.beginAuto();
+  }
+
+  private begin(samples: number, manual: boolean) {
+    this.sum = [0, 0, 0];
+    this.sumSq = [0, 0, 0];
+    this.count = 0;
+    this.target = samples;
+    this.manual = manual;
+  }
+
+  private beginAuto() {
+    if (!this.auto) return;
+    this.begin(this.calibrated ? this.auto.windowSamples : this.auto.firstSamples, false);
+    this.onDone = undefined;
+  }
+
+  private finish() {
+    const mean = this.sum.map((s) => s / this.count) as Vec3;
+    const std = this.sumSq.map((s, i) => Math.sqrt(Math.max(0, s / this.count - mean[i] * mean[i]))) as Vec3;
+    const still = std.every((s) => s < STILL_STD);
+    const manual = this.manual;
+    const onDone = this.onDone;
+    this.target = 0;
+    this.manual = false;
+    this.onDone = undefined;
+    if (manual) {
+      if (still) {
+        this.bias = mean;
+        this.calibrated = true;
+      }
+      this.cand = null;
+      onDone?.({ ok: still, bias: mean, std });
+    } else {
+      this.lastAuto = this.decideAuto(mean, std, still);
+    }
+    // 呼び出し側の onDone がまた start() を呼んだときは、そちらを先にする
+    if (this.auto && !this.collecting) this.beginAuto();
+  }
+
+  private decideAuto(mean: Vec3, std: Vec3, still: boolean): GyroBiasAutoResult {
+    const a = this.auto!;
+    const far = (x: Vec3, y: Vec3) => x.some((v, i) => Math.abs(v - y[i]) > a.step);
+    const result = (reason: GyroBiasAutoResult['reason']): GyroBiasAutoResult => ({ ok: reason === 'accepted', bias: mean, std, reason });
+    if (!still) {
+      this.cand = null;
+      return result('moving');
+    }
+    if (mean.some((v) => Math.abs(v) > a.maxAbs)) return result('too-large');
+    if (this.calibrated && far(mean, this.bias)) {
+      const c = this.cand;
+      this.cand = { v: mean, n: c && !far(mean, c.v) ? c.n + 1 : 1 };
+      if (this.cand.n < a.hold) return result('holding');
+    }
+    this.cand = null;
+    this.bias = mean;
+    this.calibrated = true;
+    return result('accepted');
   }
 }
 

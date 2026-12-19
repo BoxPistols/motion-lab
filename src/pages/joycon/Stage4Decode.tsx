@@ -40,6 +40,8 @@ export default function Stage4Decode() {
   const mode = device?.latest?.reportId;
   const imuRaw = device?.latest?.type === 'full' ? device.latest.imu : null;
   const conv = device?.imuLatest;
+  const still = device?.stillAccel.stats ?? { samples: 0, magnitude: 0, gravityRejectedRatio: 0 };
+  const rate = device?.reportRate.latest ?? null;
   const imuCal = device?.imuCal ?? DEFAULT_IMU_CAL;
   const only = device?.kind === 'joycon-left' ? (['L', 'shared'] as const) : device?.kind === 'joycon-right' ? (['R', 'shared'] as const) : undefined;
 
@@ -163,6 +165,23 @@ export default function Stage4Decode() {
                       <br />
                       ジャイロ 原点 {imuCal.gyroOrigin.join(',')} 感度 {imuCal.gyroSensitivity.join(',')}
                     </Typography>
+                    <Box sx={{ mt: 2 }}>
+                      <KV
+                        rows={[
+                          [
+                            '止めたときの |a| の平均',
+                            still.samples
+                              ? `${still.magnitude.toFixed(3)} G（${still.samples} サンプル、1G からの外れ ${((still.magnitude - 1) * 100).toFixed(1)}%）`
+                              : 'ゼロ点が入ってから、止めている間に測ります',
+                          ],
+                          ['重力で補正できなかった割合', still.samples ? `${(still.gravityRejectedRatio * 100).toFixed(0)}%` : '—'],
+                          [
+                            '報告の届き方（2秒）',
+                            rate ? `毎秒 ${rate.perSec.toFixed(0)} 回・間隔の最大 ${rate.maxGapMs.toFixed(0)}ms・まとめて届いた割合 ${(rate.burstRatio * 100).toFixed(0)}%` : '数えています',
+                          ],
+                        ]}
+                      />
+                    </Box>
                   </Grid>
                   <Grid size={{ xs: 12, md: 6 }}>
                     {conv && (

@@ -18,7 +18,7 @@ import SettingsRemoteIcon from '@mui/icons-material/SettingsRemote';
 import BluetoothIcon from '@mui/icons-material/Bluetooth';
 import VideocamIcon from '@mui/icons-material/Videocam';
 import { useHashRoute, useStore } from './lib/store/hooks';
-import { joyConHub as hub } from '@motion-lab/sensors';
+import { joyConHub as hub, VERSION } from '@motion-lab/sensors';
 import { progress, STAGES } from './lib/store/progress';
 import ThemeToggle from './components/ThemeToggle';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -134,7 +134,7 @@ export default function App() {
       ))}
       <Divider sx={{ my: 1 }} />
       <Typography variant="caption" color="text.secondary" sx={{ px: 2.5, display: 'block' }}>
-        Motion Lab v0.4
+        Motion Lab v{VERSION}
       </Typography>
     </Box>
   );
