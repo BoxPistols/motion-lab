@@ -1,7 +1,6 @@
-import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
+import { version } from './package.json';
 
-const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 // 1ファイルだけ持ち出されても、版と利用条件が分かるようにする
 const banner = `/*! @motion-lab/sensors v${version} | MIT License | https://github.com/BoxPistols/motion-lab */`;
 
