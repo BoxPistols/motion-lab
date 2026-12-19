@@ -1,10 +1,7 @@
-# Motion Lab 用の Netlify サイトの設定（卓球ゲームとは別サイト）。
-# Netlify の画面で base directory を motion-lab にすると、この設定が使われる。
+# Motion Lab の Netlify サイト（motion-lab-dev）の設定。base directory は空欄（リポジトリ直下）
 [build]
   command = "pnpm build"
   publish = "dist"
-  # motion-lab/ に変更が無いコミットではビルドしない（卓球ゲームだけの変更など）
-  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- ."
 
 [build.environment]
   NODE_VERSION = "22"

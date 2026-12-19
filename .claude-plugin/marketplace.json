@@ -1,13 +1,17 @@
 {
   "name": "motion-lab",
-  "owner": { "name": "BoxPistols" },
-  "metadata": { "description": "ブラウザのモーション入力（Joy-Con・スマホ・カメラ・Gamepad）を扱うためのプラグイン" },
+  "owner": {
+    "name": "BoxPistols"
+  },
+  "metadata": {
+    "description": "ブラウザのモーション入力（Joy-Con・スマホ・カメラ・Gamepad）を扱うためのプラグイン"
+  },
   "plugins": [
     {
       "name": "motion-sensors",
       "source": "./plugins/motion-sensors",
       "description": "Joy-Con(WebHID)・スマホのセンサー・スマホリモコン・カメラ(MediaPipe)・Gamepad・キーボードを1つの MotionFrame にそろえるセンサーモジュールを、Webゲームやツールに組み込む",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "category": "development"
     }
   ]

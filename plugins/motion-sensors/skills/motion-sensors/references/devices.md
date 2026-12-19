@@ -10,7 +10,8 @@
 
 - 対応: PCの Chrome / Edge 89以降。Safari・Firefox・iOS は不可
 - 先に OS の Bluetooth 設定でペアリングする。`joyConHub.request()` で選び、`device.initialize()` で初期化する
-- 初期化の手順: 0x02 デバイス情報 → 0x10 SPIから補正値 → 0x40 IMU有効化 → 0x48 振動有効化 → 0x03 モード0x30 → 0x30 ランプ
+- 初期化の手順: 0x02 デバイス情報 → 0x10 SPIから補正値 → 0x03 モード0x30 → 0x40 IMU有効化 → 0x48 振動有効化 → 0x30 ランプ
+- **モードを先に切り替えてから IMU を有効にする。** 逆の順では、ACK が返っても 0x30 のレポートの IMU の値が 0 のままになることが実機であった。0 が 400ms 続いたら、`device` が 0x40 01 を1秒に1回まで送り直す（`device.imuReenableCount` で回数を見られる）
 - 0x30 は約15ms（66Hz）ごと、1レポートにIMU 3サンプル
 - 姿勢は Madgwick フィルター（`device.filter`）。地磁気が無いのでヨーはずれる。傾きは重力から出すのでずれない
 - ジャイロのゼロ点: 置いたまま `device.gyroBias.start(600)`（約3秒）。動いていると採用しない

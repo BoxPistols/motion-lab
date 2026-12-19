@@ -33,7 +33,7 @@ Gamepad/キーボード┘
 
 ### 2. モジュールを置く
 
-`assets/motion-sensors.js` は依存なしのESモジュール1ファイル（約67KB）。対象プロジェクトにコピーする。
+`assets/motion-sensors.js` は依存なしのESモジュール1ファイル（約70KB。先頭に版とライセンスの表記、`import { VERSION }` で版を読める）。対象プロジェクトにコピーする。
 
 - バンドラーがある（Vite / Next.js など）: `src/lib/motion-sensors.js` などに置き、型が欲しければ `assets/types/` も一緒に置いて `motion-sensors.d.ts` から `export * from './types/index'` する
 - ビルドなしのHTML: 同じフォルダに置いて `<script type="module">` から `import { ... } from './motion-sensors.js'`

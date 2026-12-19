@@ -2,6 +2,7 @@
  * @motion-lab/sensors
  * 外部入力（Joy-Con・スマホ・カメラ・Gamepad・キーボード）を、同じ MotionFrame にそろえるモジュール。
  */
+export { VERSION } from './version';
 export * from './core/types';
 export { MotionHub, createMotionHub, type MotionHubOptions } from './core/hub';
 export { SwingDetector, SWING_FULL_RAD_S, SWING_FULL_POINTER } from './core/swing';
