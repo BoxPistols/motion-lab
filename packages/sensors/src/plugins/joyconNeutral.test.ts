@@ -31,12 +31,12 @@ describe('Joy-Conの水平の登録', () => {
     d.filter.q = qFromEuler(20 * DEG, 0, 0);
     src.setNeutral!();
     expect(src.hasNeutral!()).toBe(true);
-    expect(Math.abs(src.read({ settings } as never)!.tilt.y)).toBeLessThan(0.01);
+    expect(Math.abs(src.read({ settings } as never)!.tilt!.y)).toBeLessThan(0.01);
 
     // 向きを合わせ直したら、登録は捨てて、登録し直しを促す
     (d as unknown as JoyConDevice).axisMap = { order: [0, 1, 2], sign: [-1, 1, -1] };
     expect(src.hasNeutral!()).toBe(false);
     d.filter.q = qFromEuler(0, 0, 0);
-    expect(Math.abs(src.read({ settings } as never)!.tilt.y)).toBeLessThan(0.01);
+    expect(Math.abs(src.read({ settings } as never)!.tilt!.y)).toBeLessThan(0.01);
   });
 });

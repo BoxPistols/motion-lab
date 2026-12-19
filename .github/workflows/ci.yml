@@ -21,7 +21,10 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # 版が5か所でそろっているか（scripts/set-version.mjs）
+      - run: node scripts/set-version.mjs --check
       - run: pnpm typecheck
+      - run: pnpm --filter @motion-lab/sensors typecheck
       - run: pnpm test
       - run: pnpm build
       # 同梱したモジュールが、パッケージのソースと食い違っていないか

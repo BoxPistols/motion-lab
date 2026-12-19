@@ -60,7 +60,7 @@ hub.use(cameraPlugin());
 const f = hub.poll(); // f.tilt, f.pressed.primary, f.swing.hit, f.pointer ...
 ```
 
-- `pnpm build:sensors` で `packages/sensors/dist/motion-sensors.js`（依存なしの1ファイル、約67KB）と型定義を作る
+- `pnpm build:sensors` で `packages/sensors/dist/motion-sensors.js`（依存なしの1ファイル、約70KB）と型定義を作る
 - `pnpm build:plugin` でそれを Claude Code プラグイン（`plugins/motion-sensors/`）に同梱する
 - スマホリモコンの通信の形は卓球ゲーム（[takkyu-3d-table-tennis](https://github.com/BoxPistols/takkyu-3d-table-tennis)）の `controller.html` と同じ。卓球のスマホページでも操作できる
 - 卓球ゲームは、ビルドした `motion-sensors.js` を自分のリポジトリの `vendor/` に置いて使う。モジュールを直したら、卓球側のファイルも差し替える
@@ -79,29 +79,60 @@ src/pages/                     各段階の画面、Camera Lab、スマホリモ
 
 ほかに `#/camera`（Camera Lab、仮想カメラあり）、`#/remote`（スマホリモコンの受け手）、`#/controller`（スマホで開く送り手）がある。
 
-## 実機で確かめていないこと
+## 確かめた範囲
 
-この環境にはJoy-Conの実機が無いため、以下は仮想デバイスとテストでのみ確認している。実機で Stage 1 から順に確かめること。
+実機・仮想デバイス・未確認を分けて書く。仮想デバイスは実機と同じバイト列を返すが、実機のくせ（届き方の乱れ、補正値の個体差）までは再現しない。
 
-- プロトコルの値はコミュニティの解析資料（dekuNukem/Nintendo_Switch_Reverse_Engineering）に基づく
-- IMUの軸の向きは機種（L/R）で異なる可能性がある。Stage 5 の手順で合わせ、機種ごとに保存する
-- 振動のエンコードは中立値（320Hz/160Hz/振幅0）と上限値をテストで確認したのみ
-- カメラは、Chromiumの擬似カメラ映像でMediaPipeの読み込みと検出ループが回ることまで確認した。人が映った映像での検出精度は未確認
-- スマホリモコンは同じブラウザの2つのタブ（BroadcastChannel）で確認した。WebRTC（PeerJS）経由の別端末とはつないでいない
+| 機器 | 実機 | 仮想・テスト | 残っていること |
+| --- | --- | --- | --- |
+| Joy-Con R（PCの Chrome） | 接続、初期化、Tilt Maze まで遊べた | 全段階 | 平置きのときの加速度の大きさが 1G からずれる（下の「既知の不具合」） |
+| Joy-Con L（PCの Chrome） | 未確認 | 全段階 | 軸の向きを Stage 5 で合わせて保存する |
+| スマホのセンサー（この端末） | 未確認 | Chrome DevTools の擬似センサー | iOS の許可の流れ |
+| スマホリモコン | 卓球ゲームの `controller.html` からの操作は、卓球の本番で使われている | 同じブラウザの2つのタブ（BroadcastChannel） | Motion Lab の `#/controller` と別端末の組み合わせ |
+| カメラ（MediaPipe Pose） | 未確認 | Chromium の擬似カメラ映像で、読み込みと検出が回る | 人が映った映像での精度 |
+| Gamepad / キーボード | 未確認 | テスト | なし |
+
+- Joy-Con（WebHID）は **PCの Chrome / Edge** でのみ動く。Safari・Firefox・iOS は使えない。Joy-Con 2 は対象外
+- プロトコルの値はコミュニティの解析資料（[dekuNukem/Nintendo_Switch_Reverse_Engineering](https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering)）に基づく
+- 振動のエンコードは、中立値（320Hz / 160Hz / 振幅0）と上限値をテストで確かめたのみ
+
+### 既知の不具合
+
+- **Joy-Con の加速度の大きさが、置いたときに 1G からずれる。** 工場の補正値から G へ直す式に疑いがあり、実機の生値で確かめている。ずれが大きいと、重力による向きの補正が止まる
 
 ## 公開
 
-Netlify のプロジェクト `motion-lab-dev`（https://motion-lab-dev.netlify.app）。`main` に入ると公開される。設定は `netlify.toml`（build `pnpm build`、publish `dist`）。
+| 公開先 | 中身 | 出し方 |
+| --- | --- | --- |
+| Netlify（[motion-lab-dev.netlify.app](https://motion-lab-dev.netlify.app)） | 検証用の画面 | `main` に入ると公開される。設定は `netlify.toml` |
+| `plugins/motion-sensors/` | Claude Code のプラグイン（スキルとモジュールの1ファイル） | `pnpm build:plugin` で作り直して、コミットする |
+
+### 版の上げ方
+
+版の元は `packages/sensors/package.json`。5か所（ルートとモジュールの package.json、plugin.json、marketplace.json、`packages/sensors/src/version.ts`）を1回でそろえる。
+
+```bash
+node scripts/set-version.mjs 0.3.0   # 5か所を書き換える
+pnpm build:plugin                    # 同梱し直す（先頭の版の表記も変わる）
+# CHANGELOG.md に追記して、PR にする
+```
+
+CI は `node scripts/set-version.mjs --check` で、5か所がそろっているかを確かめる。同梱した `motion-sensors.js` の先頭には版とライセンスが入り、`import { VERSION }` で版を読める。
 
 ## Claude Code プラグイン: motion-sensors
 
-Webゲームにモーション入力（Joy-Con・スマホ・カメラ・Gamepad）を組み込む Skill と、依存なしのセンサーモジュール（1ファイル）をまとめたプラグイン。
+Webゲームにモーション入力（Joy-Con・スマホ・カメラ・Gamepad）を組み込むスキルと、依存なしのセンサーモジュール（1ファイル）をまとめたプラグイン。
 
 ```
-/plugin install motion-sensors --marketplace BoxPistols/motion-lab
+/plugin marketplace add BoxPistols/motion-lab
+/plugin install motion-sensors@motion-lab
 ```
 
-中身は `plugins/motion-sensors/`。モジュールを作り直したら `pnpm build:plugin` で同梱し直す。
+いまはリポジトリが非公開なので、入れられるのはこのリポジトリを読める人だけ。中身は `plugins/motion-sensors/`。モジュールを作り直したら `pnpm build:plugin` で同梱し直す。
+
+## ライセンス
+
+MIT（`LICENSE`）。任天堂の公式のものではない。Joy-Con は任天堂の商標。
 
 ## 履歴
 
