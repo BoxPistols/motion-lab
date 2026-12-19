@@ -1,5 +1,5 @@
 import { NINTENDO_VENDOR_ID } from './constants';
-import { JoyConDevice, type HIDDeviceLike } from './JoyConDevice';
+import { JoyConDevice, type HIDDeviceLike, type JoyConDeviceOptions } from './JoyConDevice';
 import { loadAxisMap } from './axisStore';
 import { VirtualJoyCon } from './VirtualJoyCon';
 import { RingBuffer } from '../core/RingBuffer';
@@ -129,7 +129,7 @@ class JoyConHub {
     return out;
   }
 
-  async add(hid: HIDDeviceLike, opts: { virtual?: boolean } = {}) {
+  async add(hid: HIDDeviceLike, opts: JoyConDeviceOptions = {}) {
     const existing = this.devices.find((d) => d.hid === hid);
     if (existing) return existing;
     const d = new JoyConDevice(hid, opts);

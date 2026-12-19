@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { JoyConDevice } from './JoyConDevice';
+import { IMU_SAMPLE_DT, JoyConDevice } from './JoyConDevice';
 import { VIRTUAL_IMU_CAL, VIRTUAL_STICK_CAL_L, VirtualJoyCon } from './VirtualJoyCon';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -120,5 +120,41 @@ describe('仮想Joy-Con と JoyConDevice の通し試験', () => {
     await wait(60);
     const g = dev.imuCorrected!.gyro;
     expect(Math.abs(g[0]) + Math.abs(g[1]) + Math.abs(g[2])).toBeLessThan(1.5);
+  });
+
+  it('姿勢の計算に、センサーの間隔（5ms）を時間幅として渡す', async () => {
+    const v = new VirtualJoyCon('R');
+    dev = new JoyConDevice(v, { virtual: true });
+    const dts: number[] = [];
+    const update = dev.filter.update.bind(dev.filter);
+    dev.filter.update = (g, a, dt) => {
+      dts.push(dt);
+      update(g, a, dt);
+    };
+    await dev.open();
+    await dev.initialize();
+    await wait(120);
+    expect(dts.length).toBeGreaterThan(6);
+    expect(new Set(dts)).toEqual(new Set([IMU_SAMPLE_DT]));
+    expect(IMU_SAMPLE_DT).toBeCloseTo(0.005, 6);
+  });
+
+  it('止まっているときの加速度の大きさと、報告の届き方を測る', async () => {
+    const v = new VirtualJoyCon('L');
+    dev = new JoyConDevice(v, { virtual: true, autoGyroBias: false });
+    await dev.open();
+    await dev.initialize();
+    await new Promise<void>((resolve) => dev!.gyroBias.start(30, () => resolve()));
+    await wait(2200);
+    const s = dev.stillAccel.stats;
+    expect(s.samples).toBeGreaterThan(50);
+    expect(s.magnitude).toBeCloseTo(1, 1);
+    expect(dev.reportRate.latest!.perSec).toBeGreaterThan(30);
+  });
+
+  it('既定では、ゼロ点を止めている間に測り続ける', () => {
+    const d = new JoyConDevice(new VirtualJoyCon('R'), { virtual: true });
+    expect(d.gyroBias.auto).not.toBeNull();
+    expect(new JoyConDevice(new VirtualJoyCon('R'), { virtual: true, autoGyroBias: false }).gyroBias.auto).toBeNull();
   });
 });

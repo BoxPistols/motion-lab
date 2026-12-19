@@ -36,7 +36,8 @@ import {
   type StickCalibration,
   toBytes,
 } from './protocol';
-import { degToRadVec, GyroBiasEstimator, MadgwickFilter } from '../core/filters';
+import { ReportRateMeter, StillAccelMeter } from '../core/diagnostics';
+import { degToRadVec, GyroBiasEstimator, MadgwickFilter, type GyroBiasAutoOptions } from '../core/filters';
 import type { Vec3 } from '../core/math';
 import { RingBuffer } from '../core/RingBuffer';
 
@@ -121,6 +122,20 @@ const now = () => performance.now();
 // IMUの値が0のまま続いたら有効にし直す。初期化の直後や切り替えの間の短い0は待つ
 const IMU_ZERO_GRACE_MS = 400;
 const IMU_REENABLE_INTERVAL_MS = 1000;
+/** 1サンプルの時間幅 [秒]。1回の報告に、5msおきの3サンプルが載る */
+export const IMU_SAMPLE_DT = FULL_REPORT_INTERVAL_MS / IMU_SAMPLES_PER_REPORT / 1000;
+// 止まっているときの加速度の大きさが、1G からこれ以上外れていたら知らせる
+const ACCEL_WARN_DEVIATION = 0.08;
+const ACCEL_WARN_MIN_SAMPLES = 400;
+
+export interface JoyConDeviceOptions {
+  virtual?: boolean;
+  /**
+   * ジャイロのゼロ点を、止めている間に測り続けるか。既定は true。
+   * 細かい決まりを変えるときはオブジェクトで渡す。false なら gyroBias.start() で測ったときだけ変わる
+   */
+  autoGyroBias?: boolean | GyroBiasAutoOptions;
+}
 let nextId = 1;
 
 export class JoyConDevice {
@@ -161,6 +176,17 @@ export class JoyConDevice {
   /** バイアス補正・軸変換後の値 */
   imuCorrected: ImuSample | null = null;
   imuSampleCount = 0;
+  /**
+   * 姿勢の計算に使う1サンプルの時間幅を、センサーの間隔（IMU_SAMPLE_DT）で固定するか。既定は true。
+   * false にすると、報告が届いた時刻の間隔から求める（以前の動き）。画面の処理が重いと報告がまとめて届き、
+   * 速く回している間のサンプルに違う時間幅が掛かって、振るたびに向きがずれていく
+   */
+  fixedSampleTime = true;
+  /** 0x30 の報告の届き方（2秒ごと） */
+  readonly reportRate = new ReportRateMeter();
+  /** 止まっているときの加速度の大きさ（換算の誤りを見つけるため） */
+  readonly stillAccel = new StillAccelMeter();
+  private accelWarned = false;
   /** 0x30のレポートが届いているのにIMUの生値がすべて0のとき、IMUを有効にし直した回数 */
   imuReenableCount = 0;
 
@@ -179,11 +205,13 @@ export class JoyConDevice {
   private reportListeners = new Set<(r: ParsedReport, d: JoyConDevice) => void>();
   private readonly onInput = (e: HIDInputReportLike) => this.handleReport(e.reportId, toBytes(e.data));
 
-  constructor(hid: HIDDeviceLike, opts: { virtual?: boolean } = {}) {
+  constructor(hid: HIDDeviceLike, opts: JoyConDeviceOptions = {}) {
     this.hid = hid;
     this.kind = kindFromProductId(hid.productId);
     this.virtual = !!opts.virtual;
     this.id = `${this.virtual ? 'v' : 'hid'}-${nextId++}`;
+    const auto = opts.autoGyroBias ?? true;
+    if (auto) this.gyroBias.startAuto(auto === true ? {} : auto);
   }
 
   get label() {
@@ -269,7 +297,10 @@ export class JoyConDevice {
     this.latest = r;
     if (r.type === 'full' || r.type === 'subcommand-reply') this.latestStandard = r;
     if (r.type === 'simple') this.lastSimple = { buttonBytes: r.buttonBytes, hat: r.hat };
-    if (r.type === 'full') this.processImu(r.imu, t);
+    if (r.type === 'full') {
+      this.reportRate.push(t);
+      this.processImu(r.imu, t);
+    }
     if (r.type === 'subcommand-reply') {
       const resolve = this.pending.get(r.subcommand);
       if (resolve) {
@@ -288,8 +319,8 @@ export class JoyConDevice {
     this.watchImu(raw, t);
     const elapsed = this.lastFullAt ? t - this.lastFullAt : FULL_REPORT_INTERVAL_MS;
     this.lastFullAt = t;
-    // 1レポートに3サンプル（約5ms間隔）。レポート間隔が乱れても極端な値にしない
-    const dt = Math.min(0.05, Math.max(0.001, elapsed / 1000 / IMU_SAMPLES_PER_REPORT));
+    // 1レポートに3サンプル（5ms間隔）。届いた間隔から求めるときも、極端な値にしない
+    const dt = this.fixedSampleTime ? IMU_SAMPLE_DT : Math.min(0.05, Math.max(0.001, elapsed / 1000 / IMU_SAMPLES_PER_REPORT));
     const cal = this.imuCal ?? DEFAULT_IMU_CAL;
     for (const s of raw) {
       const conv = convertImu(s, cal);
@@ -299,10 +330,23 @@ export class JoyConDevice {
       this.imuLatest = conv;
       this.imuCorrected = { accel, gyro };
       this.filter.update(degToRadVec(gyro), accel, dt);
+      if (this.gyroBias.calibrated) this.stillAccel.push(accel, gyro);
       this.imuSampleCount++;
     }
+    this.warnAccel();
     const c = this.imuCorrected!;
     this.imuHistory.push({ t, ax: c.accel[0], ay: c.accel[1], az: c.accel[2], gx: c.gyro[0], gy: c.gyro[1], gz: c.gyro[2] });
+  }
+
+  private warnAccel() {
+    const s = this.stillAccel.stats;
+    if (this.accelWarned || s.samples < ACCEL_WARN_MIN_SAMPLES || Math.abs(s.magnitude - 1) < ACCEL_WARN_DEVIATION) return;
+    this.accelWarned = true;
+    this.log(
+      'warn',
+      `止まっているときの加速度の大きさが ${s.magnitude.toFixed(3)}G で、1G から外れています。` +
+        `補正値の読み方か換算の誤りが考えられます（重力で向きを補正できなかった割合 ${(s.gravityRejectedRatio * 100).toFixed(0)}%）`,
+    );
   }
 
   /**
@@ -483,6 +527,9 @@ export class JoyConDevice {
     }
     this.imuCal = imu;
     this.changed();
+    // 補正値が変わったので、それまでの加速度の測りは捨てる
+    this.stillAccel.reset();
+    this.accelWarned = false;
     return { stick: this.stickCal, imu: this.imuCal };
   }
 

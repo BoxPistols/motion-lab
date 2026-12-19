@@ -53,6 +53,14 @@ function AxisEditor({ device }: { device: JoyConDevice }) {
   );
 }
 
+const AUTO_REASON = {
+  none: 'まだ測っていません',
+  accepted: '止まっていたので採りました',
+  moving: '動いていたので採りませんでした',
+  'too-large': '値が大きすぎるので採りませんでした（ゆっくり回していたとみなす）',
+  holding: '前の値から離れているので、同じ値が続くのを待っています',
+} as const;
+
 export default function Stage5Imu() {
   const device = useSelectedDevice();
   useTicker(15);
@@ -117,7 +125,7 @@ export default function Stage5Imu() {
                   <Button
                     variant="contained"
                     size="small"
-                    disabled={!c || device.gyroBias.collecting}
+                    disabled={!c || device.gyroBias.collectingManual}
                     onClick={() =>
                       device.gyroBias.start(600, (r) => {
                         setBias(r);
@@ -135,7 +143,12 @@ export default function Stage5Imu() {
                   </Button>
                   <StatusChip ok={device.gyroBias.calibrated} label={device.gyroBias.calibrated ? '補正済み' : '未補正'} />
                 </Stack>
-                {device.gyroBias.collecting && <LinearProgress variant="determinate" value={device.gyroBias.progress * 100} sx={{ mt: 1.5 }} />}
+                {device.gyroBias.collectingManual && <LinearProgress variant="determinate" value={device.gyroBias.progress * 100} sx={{ mt: 1.5 }} />}
+                {device.gyroBias.auto && (
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>
+                    押さなくても、止めている間に約1秒ごとに測っています。直近: {AUTO_REASON[device.gyroBias.lastAuto?.reason ?? 'none']}
+                  </Typography>
+                )}
                 {bias && (
                   <Alert severity={bias.ok ? 'success' : 'error'} sx={{ mt: 1.5 }}>
                     {bias.ok ? '採用しました' : '動きが大きいため採用しませんでした。置いたまま、もう一度押してください。'}
