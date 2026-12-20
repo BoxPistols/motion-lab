@@ -17,6 +17,7 @@ import HelpOutlineIcon from '@mui/icons-material/HelpOutlineOutlined';
 import SettingsRemoteIcon from '@mui/icons-material/SettingsRemote';
 import BluetoothIcon from '@mui/icons-material/Bluetooth';
 import VideocamIcon from '@mui/icons-material/Videocam';
+import MenuBookIcon from '@mui/icons-material/MenuBookOutlined';
 import { useHashRoute, useStore } from './lib/store/hooks';
 import { joyConHub as hub, VERSION } from '@motion-lab/sensors';
 import { progress, STAGES } from './lib/store/progress';
@@ -40,6 +41,7 @@ const RemoteLab = lazyPage(() => import('./pages/RemoteLab'));
 const ControllerPage = lazyPage(() => import('./pages/ControllerPage'));
 const Help = lazyPage(() => import('./pages/Help'));
 const ConnectGuide = lazyPage(() => import('./pages/ConnectGuide'));
+const Glossary = lazyPage(() => import('./pages/Glossary'));
 
 const DRAWER = 264;
 
@@ -58,6 +60,7 @@ const NAV: Array<{ group: string; items: NavItem[] }> = [
       { route: '/', label: '概要', icon: <DashboardIcon />, render: () => <Overview /> },
       { route: '/help', label: '使い方ガイド', icon: <HelpOutlineIcon />, render: () => <Help /> },
       { route: '/connect', label: 'コントローラーのつなぎ方', icon: <BluetoothIcon />, render: () => <ConnectGuide /> },
+      { route: '/glossary', label: '用語と基礎', icon: <MenuBookIcon />, render: () => <Glossary /> },
     ],
   },
   {
