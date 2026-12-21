@@ -17,6 +17,7 @@ import HelpOutlineIcon from '@mui/icons-material/HelpOutlineOutlined';
 import SettingsRemoteIcon from '@mui/icons-material/SettingsRemote';
 import BluetoothIcon from '@mui/icons-material/Bluetooth';
 import VideocamIcon from '@mui/icons-material/Videocam';
+import DirectionsWalkIcon from '@mui/icons-material/DirectionsWalk';
 import MenuBookIcon from '@mui/icons-material/MenuBookOutlined';
 import { useHashRoute, useStore } from './lib/store/hooks';
 import { joyConHub as hub, VERSION } from '@motion-lab/sensors';
@@ -34,6 +35,7 @@ const Stage4Decode = lazyPage(() => import('./pages/joycon/Stage4Decode'));
 const Stage5Imu = lazyPage(() => import('./pages/joycon/Stage5Imu'));
 const InputLab = lazyPage(() => import('./pages/InputLab'));
 const TiltMaze = lazyPage(() => import('./pages/games/TiltMaze'));
+const FootworkLab = lazyPage(() => import('./pages/FootworkLab'));
 const SensorLab = lazyPage(() => import('./pages/SensorLab'));
 const ControllerLab = lazyPage(() => import('./pages/ControllerLab'));
 const CameraLab = lazyPage(() => import('./pages/CameraLab'));
@@ -78,6 +80,7 @@ const NAV: Array<{ group: string; items: NavItem[] }> = [
     items: [
       { route: '/input', label: '6. 統合入力', icon: <HubIcon />, stage: 6, render: () => <InputLab /> },
       { route: '/maze', label: '7. Tilt Maze', icon: <ExtensionIcon />, stage: 7, render: () => <TiltMaze /> },
+      { route: '/footwork', label: 'フットワーク', icon: <DirectionsWalkIcon />, render: () => <FootworkLab /> },
     ],
   },
   {

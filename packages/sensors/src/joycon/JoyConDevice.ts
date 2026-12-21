@@ -202,6 +202,7 @@ export class JoyConDevice {
   private hzWindow: number[] = [];
   private lastFullAt = 0;
   private listeners = new Set<() => void>();
+  private imuSampleListeners = new Set<(t: number, accel: Vec3, gyroDeg: Vec3) => void>();
   private reportListeners = new Set<(r: ParsedReport, d: JoyConDevice) => void>();
   private readonly onInput = (e: HIDInputReportLike) => this.handleReport(e.reportId, toBytes(e.data));
 
@@ -227,6 +228,17 @@ export class JoyConDevice {
   }
 
   /* -------------------------- 購読 -------------------------- */
+
+  /**
+   * IMUの1サンプルごとに呼ぶ。t は、報告が届いた時刻から、5msおきのサンプルの時刻に割り戻したもの [ms]。
+   * accel [G] と gyroDeg [deg/s] は共通座標で、ゼロ点を引いたあと。記録や、左右の位置の判定（LateralAim）に使う
+   */
+  onImuSample(fn: (t: number, accel: Vec3, gyroDeg: Vec3) => void) {
+    this.imuSampleListeners.add(fn);
+    return () => {
+      this.imuSampleListeners.delete(fn);
+    };
+  }
 
   subscribe(fn: () => void) {
     this.listeners.add(fn);
@@ -322,7 +334,8 @@ export class JoyConDevice {
     // 1レポートに3サンプル（5ms間隔）。届いた間隔から求めるときも、極端な値にしない
     const dt = this.fixedSampleTime ? IMU_SAMPLE_DT : Math.min(0.05, Math.max(0.001, elapsed / 1000 / IMU_SAMPLES_PER_REPORT));
     const cal = this.imuCal ?? DEFAULT_IMU_CAL;
-    for (const s of raw) {
+    for (let i = 0; i < raw.length; i++) {
+      const s = raw[i];
       const conv = convertImu(s, cal);
       const accel = applyAxisMap(conv.accel, this.axisMap);
       const gyroDeg = applyAxisMap(conv.gyro, this.axisMap);
@@ -332,6 +345,10 @@ export class JoyConDevice {
       this.filter.update(degToRadVec(gyro), accel, dt);
       if (this.gyroBias.calibrated) this.stillAccel.push(accel, gyro);
       this.imuSampleCount++;
+      if (this.imuSampleListeners.size) {
+        const ts = t - (raw.length - 1 - i) * IMU_SAMPLE_DT * 1000;
+        for (const fn of this.imuSampleListeners) fn(ts, accel, gyro);
+      }
     }
     this.warnAccel();
     const c = this.imuCorrected!;
