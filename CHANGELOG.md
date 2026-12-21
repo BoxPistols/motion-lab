@@ -2,6 +2,22 @@
 
 版は `packages/sensors/package.json` を元にそろえる（`node scripts/set-version.mjs`）。
 
+## 0.6.0（2026-12-22）
+
+左右の判定を手の横の動きで出すように変え、腕の動きを3Dで見られるようにした。
+
+- **`LateralAim`の位置を、手の横の動き（cm）から出すようにした**。左右に倒した分（ひじから手まで35cm）と、向きが変わった分（肩から手まで60cm）を足す。前後に傾けても左右の位置は動かない。半径は`TILT_RADIUS_CM`・`YAW_RADIUS_CM`で読める
+- `LateralAimFrame`に`forwardDeg`（前後に傾けた角度）を足した。左右の位置には使わない
+- **Joy-Conの傾きを、最初のサンプルで加速度に合わせるようにした**（`TiltAligner`）。止まっているのに15度以上ずれていたら合わせ直す。これまでは、取り付けの向きが違うと合うまで数十秒かかった
+- `ReportClock`（報告の時刻のばらつきをならす）と`PositionSmoother`（位置をなめらかにする）を足した
+- Motion Labに「ブロック崩し」を足し、「フットワーク」に腕の動きの3D表示を足した
+- スキル: 左右2台のJoy-Conを同時に読む例を足した
+
+### 使っている側で変わること
+
+- `LateralAimOptions`の`rangeDeg`（角度）は無くなり、腕を振る幅`widthCm`（cm）に変わった。`gravityAlpha`も無くなった
+- `JoyConDevice`の`filter`は、大きくずれていると自動で合わせ直される。利用する側の`resetFromAccel()`は要らなくなる
+
 ## 0.5.0（2026-12-22）
 
 座ったまま腕を左右に動かした量から、左右の位置を出せるようにした。
