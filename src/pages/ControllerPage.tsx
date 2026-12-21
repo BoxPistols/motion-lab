@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
-import { broadcastChannelTransport, createRemoteController, DEG, peerJsClientTransport, qFromEuler, type PeerCtor, type RemoteController } from '@motion-lab/sensors';
+import { broadcastChannelTransport, createRemoteController, DEFAULT_REMOTE_ID_PREFIX, DEG, peerJsClientTransport, qFromEuler, type PeerCtor, type RemoteController } from '@motion-lab/sensors';
 import { useTicker } from '../lib/store/hooks';
 import { mono } from '../theme';
 
@@ -23,7 +23,7 @@ export default function ControllerPage({ query }: { query: URLSearchParams }) {
       setError('コードは4〜8文字の英小文字と数字です');
       return;
     }
-    const id = `ttr-${code}`;
+    const id = DEFAULT_REMOTE_ID_PREFIX + code;
     try {
       let transport;
       if (mode === 'local') transport = broadcastChannelTransport(id);

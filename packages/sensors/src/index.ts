@@ -37,6 +37,7 @@ export {
   peerJsHostTransport,
   peerJsClientTransport,
   newPairCode,
+  DEFAULT_REMOTE_ID_PREFIX,
   type RemotePhonePlugin,
   type RemotePhoneOptions,
   type RemoteTransport,

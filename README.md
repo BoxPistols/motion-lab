@@ -62,7 +62,7 @@ const f = hub.poll(); // f.tilt, f.pressed.primary, f.swing.hit, f.pointer ...
 
 - `pnpm build:sensors` で `packages/sensors/dist/motion-sensors.js`（依存なしの1ファイル、約70KB）と型定義を作る
 - `pnpm build:plugin` でそれを Claude Code プラグイン（`plugins/motion-sensors/`）に同梱する
-- スマホリモコンの通信の形は卓球ゲーム（[takkyu-3d-table-tennis](https://github.com/BoxPistols/takkyu-3d-table-tennis)）の `controller.html` と同じ。卓球のスマホページでも操作できる
+- スマホリモコンの通信の形は、卓球ゲーム（[takkyu-3d-table-tennis](https://github.com/BoxPistols/takkyu-3d-table-tennis)）の `controller.html` を元にしている。0.4.0 から接続IDの前置きを分けたので、そのままではつながらない（受け手の `idPrefix: 'ttr-'` でつながる）
 - 卓球ゲームは、ビルドした `motion-sensors.js` を自分のリポジトリの `vendor/` に置いて使う。モジュールを直したら、卓球側のファイルも差し替える
 
 ## 構成
@@ -88,7 +88,7 @@ src/pages/                     各段階の画面、Camera Lab、スマホリモ
 | Joy-Con R（PCの Chrome） | 接続、初期化、Tilt Maze まで遊べた | 全段階 | 平置きのときの加速度の大きさが 1G からずれる（下の「既知の不具合」） |
 | Joy-Con L（PCの Chrome） | 未確認 | 全段階 | 軸の向きを Stage 5 で合わせて保存する |
 | スマホのセンサー（この端末） | 未確認 | Chrome DevTools の擬似センサー | iOS の許可の流れ |
-| スマホリモコン | 卓球ゲームの `controller.html` からの操作は、卓球の本番で使われている | 同じブラウザの2つのタブ（BroadcastChannel） | Motion Lab の `#/controller` と別端末の組み合わせ |
+| スマホリモコン | 元にした通信の形（姿勢・角速度・構え）は、卓球の本番で使われている。このモジュールの送り手と受け手の組み合わせは未確認 | 同じブラウザの2つのタブ（BroadcastChannel） | Motion Lab の `#/controller` と別端末の組み合わせ |
 | カメラ（MediaPipe Pose） | 未確認 | Chromium の擬似カメラ映像で、読み込みと検出が回る | 人が映った映像での精度 |
 | Gamepad / キーボード | 未確認 | テスト | なし |
 
@@ -121,7 +121,7 @@ CI は `node scripts/set-version.mjs --check` で、5か所がそろっている
 
 ## Claude Code プラグイン: motion-sensors
 
-Webゲームにモーション入力（Joy-Con・スマホ・カメラ・Gamepad）を組み込むスキルと、依存なしのセンサーモジュール（1ファイル）をまとめたプラグイン。
+Webゲームにモーション入力（Joy-Con・スマホ・カメラ・Gamepad）を組み込むスキルと、依存なしのセンサーモジュール（1ファイル）をまとめたプラグイン。以前のスキル phone-motion-controller の中身も取り込んだので、そちらは使わない。
 
 ```
 /plugin marketplace add BoxPistols/motion-lab
@@ -129,6 +129,25 @@ Webゲームにモーション入力（Joy-Con・スマホ・カメラ・Gamepad
 ```
 
 いまはリポジトリが非公開なので、入れられるのはこのリポジトリを読める人だけ。中身は `plugins/motion-sensors/`。モジュールを作り直したら `pnpm build:plugin` で同梱し直す。
+
+スキルの中身は3つの層に分かれている。
+
+| 層 | ファイル | 持ち運べる範囲 |
+| --- | --- | --- |
+| 方法 | `references/method.md` | 機器も言語も問わない（未知の機器を9つの段で確かめて組み込む） |
+| 約束事 | `references/api.md` `references/mapping.md` | ブラウザのアプリ全般（MotionFrame、座標、プラグイン、割り当て） |
+| 機器ごと | `references/devices/*.md` | その機器だけ |
+
+入口の `SKILL.md` は、依頼の種類と動かし方から、どの資料を読むかを決めるだけにしている。
+
+### スキルの試し方
+
+```bash
+cd plugins/motion-sensors
+claude plugin eval . --runs 1 --no-publish
+```
+
+`evals/` に、発火して正しく答えるべき4題（傾きの迷路、自作のシリアルの IMU、スマホリモコン、Joy-Con の向きの流れ）と、発火すべきでない1題（フォームの検証）がある。
 
 ## ライセンス
 

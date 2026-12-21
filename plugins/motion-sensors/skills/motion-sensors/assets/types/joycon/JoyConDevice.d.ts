@@ -142,6 +142,7 @@ export declare class JoyConDevice {
     private hzWindow;
     private lastFullAt;
     private listeners;
+    private imuSampleListeners;
     private reportListeners;
     private readonly onInput;
     constructor(hid: HIDDeviceLike, opts?: JoyConDeviceOptions);
@@ -149,6 +150,11 @@ export declare class JoyConDevice {
     /** Lのスティックを持つか（Joy-Con Rには無い） */
     get hasLeftStick(): boolean;
     get hasRightStick(): boolean;
+    /**
+     * IMUの1サンプルごとに呼ぶ。t は、報告が届いた時刻から、5msおきのサンプルの時刻に割り戻したもの [ms]。
+     * accel [G] と gyroDeg [deg/s] は共通座標で、ゼロ点を引いたあと。記録や、左右の位置の判定（LateralAim）に使う
+     */
+    onImuSample(fn: (t: number, accel: Vec3, gyroDeg: Vec3) => void): () => void;
     subscribe(fn: () => void): () => boolean;
     onReport(fn: (r: ParsedReport, d: JoyConDevice) => void): () => boolean;
     private changed;
