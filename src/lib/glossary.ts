@@ -125,7 +125,7 @@ export const GLOSSARY: GlossaryTerm[] = [
     category: 'value',
     summary: '加速度の単位です。1Gは、地球の重力による加速度（約9.8 m/s²）です。',
     detail:
-      'Motion Labは、加速度をGで扱います。止まっているときの加速度の大きさ（|a|）が1.0前後なら、換算は合っています。「4. デコード」のページは、|a|が0.9〜1.1に入っているかで、換算の正しさを確かめています。',
+      'Motion Labは、加速度をGで扱います。止まっているときの加速度の大きさ（|a|）が1.0前後なら、換算は合っています。「4. デコード」のページに|a|の測定値が出るので、Joy-Conを机に置いて、1.0に近いかを見てください。',
     see: SCREENS.decode,
     related: ['accelerometer', 'raw-value', 'calibration'],
   },

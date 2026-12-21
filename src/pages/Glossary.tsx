@@ -8,12 +8,14 @@ import { GLOSSARY, GLOSSARY_CATEGORIES, matchesQuery, PIPELINE, type GlossaryTer
 const TERM_BY_ID = new Map(GLOSSARY.map((t) => [t.id, t]));
 const anchorId = (id: string) => `term-${id}`;
 
-/** 用語の見出しへ移る。絞り込みで隠れていることがあるので、先に絞り込みを外してから移る */
-function useJumpToTerm(setQuery: (q: string) => void) {
-  return (id: string) => {
+const categoryAnchorId = (id: string) => `category-${id}`;
+
+/** 用語や分野の見出しへ移る。絞り込みで隠れていることがあるので、先に絞り込みを外してから移る */
+function useJumpTo(setQuery: (q: string) => void) {
+  return (elementId: string) => {
     setQuery('');
     requestAnimationFrame(() => {
-      const el = document.getElementById(anchorId(id));
+      const el = document.getElementById(elementId);
       el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       el?.focus({ preventScroll: true });
     });
@@ -85,7 +87,8 @@ function TermEntry({ t, onJump }: { t: GlossaryTerm; onJump: (id: string) => voi
 
 export default function Glossary() {
   const [query, setQuery] = useState('');
-  const jump = useJumpToTerm(setQuery);
+  const jumpTo = useJumpTo(setQuery);
+  const jump = (id: string) => jumpTo(anchorId(id));
   const filtered = useMemo(() => GLOSSARY.filter((t) => matchesQuery(t, query)), [query]);
 
   return (
@@ -134,10 +137,7 @@ export default function Glossary() {
               size="small"
               variant="outlined"
               sx={TOUCH}
-              onClick={() => {
-                setQuery('');
-                requestAnimationFrame(() => document.getElementById(`category-${c.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-              }}
+              onClick={() => jumpTo(categoryAnchorId(c.id))}
             >
               {c.label}
             </Button>
@@ -155,7 +155,7 @@ export default function Glossary() {
           const terms = filtered.filter((t) => t.category === c.id);
           if (!terms.length) return null;
           return (
-            <Box key={c.id} id={`category-${c.id}`} sx={{ scrollMarginTop: 80 }}>
+            <Box key={c.id} id={categoryAnchorId(c.id)} tabIndex={-1} sx={{ scrollMarginTop: 80 }}>
               <Section title={c.label} subtitle={c.summary}>
                 {terms.map((t) => (
                   <TermEntry key={t.id} t={t} onJump={jump} />
