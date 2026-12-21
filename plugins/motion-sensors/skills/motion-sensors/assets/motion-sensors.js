@@ -1,4 +1,4 @@
-/*! @motion-lab/sensors v0.3.0 | MIT License | https://github.com/BoxPistols/motion-lab */
+/*! @motion-lab/sensors v0.4.0 | MIT License | https://github.com/BoxPistols/motion-lab */
 // \0rolldown/runtime.js
 var e = Object.defineProperty, t = (t, n) => {
 	let r = Object.setPrototypeOf({}, null);
@@ -7,7 +7,7 @@ var e = Object.defineProperty, t = (t, n) => {
 		enumerable: !0
 	});
 	return n & 1 || e(r, Symbol.toStringTag, { value: "Module" }), n & 2 ? r : Object.preventExtensions(r);
-}, n = "0.3.0", r = [
+}, n = "0.4.0", r = [
 	"primary",
 	"secondary",
 	"tertiary",
@@ -1147,13 +1147,13 @@ var ge = {
 function V(e) {
 	return e instanceof Uint8Array ? e : e instanceof DataView ? new Uint8Array(e.buffer, e.byteOffset, e.byteLength) : e instanceof ArrayBuffer ? new Uint8Array(e) : Uint8Array.from(e);
 }
-function H(e, t = " ") {
+function Se(e, t = " ") {
 	return Array.from(e, (e) => e.toString(16).padStart(2, "0")).join(t);
 }
-function U(e) {
+function H(e) {
 	return "0x" + e.toString(16).padStart(2, "0").toUpperCase();
 }
-function Se(e) {
+function Ce(e) {
 	let t = e.replace(/0x/gi, " ").split(/[\s,:]+/).filter(Boolean), n = (t.length === 1 && t[0].length > 2 ? t[0].match(/.{1,2}/g) ?? [] : t).map((e) => {
 		let t = Number.parseInt(e, 16);
 		if (Number.isNaN(t) || t < 0 || t > 255) throw Error(`16進数として読めません: "${e}"`);
@@ -1161,19 +1161,19 @@ function Se(e) {
 	});
 	return Uint8Array.from(n);
 }
-var W = (e, t) => {
+var U = (e, t) => {
 	let n = t << 8 | e;
 	return n & 32768 ? n - 65536 : n;
 };
-function Ce(e, t, n = [], r = be) {
+function we(e, t, n = [], r = be) {
 	let i = /* @__PURE__ */ new Uint8Array(48);
 	return i[0] = e & 15, i.set(Array.from(r).slice(0, 8), 1), i[9] = t & 255, i.set(Array.from(n).slice(0, 38), 10), i;
 }
-function we(e, t) {
+function Te(e, t) {
 	let n = /* @__PURE__ */ new Uint8Array(48);
 	return n[0] = e & 15, n.set(Array.from(t).slice(0, 8), 1), n;
 }
-function Te(e, t) {
+function Ee(e, t) {
 	if (t < 1 || t > 29) throw RangeError("SPI読み出しは1〜29バイトです");
 	return [
 		e & 255,
@@ -1183,7 +1183,7 @@ function Te(e, t) {
 		t
 	];
 }
-function Ee(e, t, n) {
+function De(e, t, n) {
 	let r = (e, t, n) => Math.min(n, Math.max(t, e)), i = (e) => Math.round(Math.log2(e / 10) * 32), a = i(r(e, 82, 1252)), o = i(r(t, 41, 626)), s = (a - 96) * 4, c = o - 64, l = Math.min(1, Math.max(0, n)), u;
 	u = l === 0 ? 0 : l > .23 ? Math.log2(l * 8.7) * 32 : l > .12 ? Math.log2(l * 17) * 16 : l / .12 * Math.log2(2.04) * 16, u = Math.min(100, Math.max(0, Math.round(u)));
 	let d = u * 2, f = Math.floor(u / 2) + 64;
@@ -1194,13 +1194,13 @@ function Ee(e, t, n) {
 		f & 255
 	];
 }
-function De(e, t, n) {
+function Oe(e, t, n) {
 	return {
 		x: e | (t & 15) << 8,
 		y: t >> 4 | n << 4
 	};
 }
-function Oe(e, t, n) {
+function ke(e, t, n) {
 	let r = [
 		0,
 		0,
@@ -1211,7 +1211,7 @@ function Oe(e, t, n) {
 	for (let e of xe) i[e.name] = (r[e.byte] & e.mask) !== 0;
 	return i;
 }
-function ke(e) {
+function Ae(e) {
 	let t = e[1] >> 4;
 	return {
 		timer: e[0],
@@ -1223,43 +1223,43 @@ function ke(e) {
 			e[3],
 			e[4]
 		],
-		buttons: Oe(e[2], e[3], e[4]),
-		leftStick: De(e[5], e[6], e[7]),
-		rightStick: De(e[8], e[9], e[10]),
+		buttons: ke(e[2], e[3], e[4]),
+		leftStick: Oe(e[5], e[6], e[7]),
+		rightStick: Oe(e[8], e[9], e[10]),
 		vibratorReport: e[11]
 	};
 }
-function Ae(e, t = 12) {
+function je(e, t = 12) {
 	let n = [];
 	for (let r = 0; r < 3; r++) {
 		let i = t + r * 12;
 		if (i + 12 > e.length) break;
 		n.push({
 			accel: [
-				W(e[i], e[i + 1]),
-				W(e[i + 2], e[i + 3]),
-				W(e[i + 4], e[i + 5])
+				U(e[i], e[i + 1]),
+				U(e[i + 2], e[i + 3]),
+				U(e[i + 4], e[i + 5])
 			],
 			gyro: [
-				W(e[i + 6], e[i + 7]),
-				W(e[i + 8], e[i + 9]),
-				W(e[i + 10], e[i + 11])
+				U(e[i + 6], e[i + 7]),
+				U(e[i + 8], e[i + 9]),
+				U(e[i + 10], e[i + 11])
 			]
 		});
 	}
 	return n;
 }
-function je(e, t) {
+function Me(e, t) {
 	let n = V(t);
 	return (e === R.FULL || e === R.NFC_IR) && n.length >= 12 ? {
 		type: "full",
 		reportId: e,
-		...ke(n),
-		imu: Ae(n)
+		...Ae(n),
+		imu: je(n)
 	} : e === R.SUBCOMMAND_REPLY && n.length >= 14 ? {
 		type: "subcommand-reply",
 		reportId: e,
-		...ke(n),
+		...Ae(n),
 		ack: n[12],
 		subcommand: n[13],
 		reply: n.slice(14)
@@ -1274,18 +1274,18 @@ function je(e, t) {
 		length: n.length
 	};
 }
-var Me = (e) => !!(e & 128);
-function Ne(e) {
+var Ne = (e) => !!(e & 128);
+function Pe(e) {
 	let t = e[2] === 1 ? "Joy-Con (L)" : e[2] === 2 ? "Joy-Con (R)" : e[2] === 3 ? "Proコントローラー" : `不明(${e[2]})`;
 	return {
 		firmware: `${e[0]}.${e[1].toString(16).padStart(2, "0")}`,
 		type: e[2],
 		typeLabel: t,
-		mac: H(e.slice(4, 10), ":").toUpperCase(),
+		mac: Se(e.slice(4, 10), ":").toUpperCase(),
 		useSpiColors: e[11] === 1
 	};
 }
-function Pe(e) {
+function Fe(e) {
 	let t = (e[0] | e[1] << 8 | e[2] << 16 | e[3] << 24) >>> 0, n = e[4];
 	return {
 		address: t,
@@ -1293,7 +1293,7 @@ function Pe(e) {
 		data: e.slice(5, 5 + n)
 	};
 }
-var Fe = {
+var Ie = {
 	xCenter: 2048,
 	yCenter: 2048,
 	xMax: 1400,
@@ -1301,7 +1301,7 @@ var Fe = {
 	xMin: 1400,
 	yMin: 1400
 };
-function Ie(e) {
+function Le(e) {
 	return [
 		e[1] << 8 & 3840 | e[0],
 		e[2] << 4 | e[1] >> 4,
@@ -1311,7 +1311,7 @@ function Ie(e) {
 		e[8] << 4 | e[7] >> 4
 	];
 }
-function Le(e) {
+function Re(e) {
 	let t = [];
 	for (let n = 0; n < 6; n += 2) {
 		let r = e[n] & 4095, i = e[n + 1] & 4095;
@@ -1319,10 +1319,10 @@ function Le(e) {
 	}
 	return t;
 }
-var Re = (e) => Array.from(e).every((e) => e === 255);
-function G(e, t) {
-	if (e.length < 9 || Re(e)) return null;
-	let n = Ie(e);
+var ze = (e) => Array.from(e).every((e) => e === 255);
+function W(e, t) {
+	if (e.length < 9 || ze(e)) return null;
+	let n = Le(e);
 	return t === "L" ? {
 		xMax: n[0],
 		yMax: n[1],
@@ -1339,8 +1339,8 @@ function G(e, t) {
 		yMax: n[5]
 	};
 }
-function ze(e, t) {
-	return Le(t === "L" ? [
+function Be(e, t) {
+	return Re(t === "L" ? [
 		e.xMax,
 		e.yMax,
 		e.xCenter,
@@ -1356,7 +1356,7 @@ function ze(e, t) {
 		e.yMax
 	]);
 }
-function Be(e, t) {
+function Ve(e, t) {
 	let n = (e, t, n, r) => {
 		let i = e - t, a = i >= 0 ? i / Math.max(1, n) : i / Math.max(1, r);
 		return Math.max(-1, Math.min(1, a));
@@ -1366,7 +1366,7 @@ function Be(e, t) {
 		y: n(e.y, t.yCenter, t.yMax, t.yMin)
 	};
 }
-var K = {
+var G = {
 	accelOrigin: [
 		0,
 		0,
@@ -1388,10 +1388,10 @@ var K = {
 		13371
 	]
 };
-function Ve(e) {
-	if (e.length < 24 || Re(e)) return null;
+function He(e) {
+	if (e.length < 24 || ze(e)) return null;
 	let t = [];
-	for (let n = 0; n < 12; n++) t.push(W(e[n * 2], e[n * 2 + 1]));
+	for (let n = 0; n < 12; n++) t.push(U(e[n * 2], e[n * 2 + 1]));
 	return {
 		accelOrigin: [
 			t[0],
@@ -1415,7 +1415,7 @@ function Ve(e) {
 		]
 	};
 }
-function He(e) {
+function Ue(e) {
 	let t = [];
 	for (let n of [
 		...e.accelOrigin,
@@ -1428,7 +1428,7 @@ function He(e) {
 	}
 	return t;
 }
-function Ue(e, t = K) {
+function We(e, t = G) {
 	return {
 		accel: [
 			0,
@@ -1442,7 +1442,7 @@ function Ue(e, t = K) {
 		].map((n) => (e.gyro[n] - t.gyroOrigin[n]) * (936 / Math.max(1, t.gyroSensitivity[n] - t.gyroOrigin[n])))
 	};
 }
-function We(e, t = K) {
+function Ge(e, t = G) {
 	let n = (e) => Math.max(-32768, Math.min(32767, Math.round(e)));
 	return {
 		accel: [
@@ -1458,7 +1458,7 @@ function We(e, t = K) {
 	};
 }
 // src/joycon/JoyConDevice.ts
-var Ge = {
+var Ke = {
 	order: [
 		0,
 		1,
@@ -1469,11 +1469,11 @@ var Ge = {
 		1,
 		1
 	]
-}, Ke = (e, t) => [
+}, qe = (e, t) => [
 	e[t.order[0]] * t.sign[0],
 	e[t.order[1]] * t.sign[1],
 	e[t.order[2]] * t.sign[2]
-], q = () => performance.now(), qe = 400, Je = 1e3, Ye = .005, Xe = .08, Ze = 400, Qe = 1, $e = class {
+], K = () => performance.now(), Je = 400, Ye = 1e3, Xe = .005, Ze = .08, Qe = 400, $e = 1, et = class {
 	id;
 	hid;
 	kind;
@@ -1505,7 +1505,7 @@ var Ge = {
 	initResults = [];
 	filter = new y(.08);
 	gyroBias = new x();
-	axisMap = Ge;
+	axisMap = Ke;
 	imuLatest = null;
 	imuCorrected = null;
 	imuSampleCount = 0;
@@ -1527,7 +1527,7 @@ var Ge = {
 	reportListeners = /* @__PURE__ */ new Set();
 	onInput = (e) => this.handleReport(e.reportId, V(e.data));
 	constructor(e, t = {}) {
-		this.hid = e, this.kind = he(e.productId), this.virtual = !!t.virtual, this.id = `${this.virtual ? "v" : "hid"}-${Qe++}`;
+		this.hid = e, this.kind = he(e.productId), this.virtual = !!t.virtual, this.id = `${this.virtual ? "v" : "hid"}-${$e++}`;
 		let n = t.autoGyroBias ?? !0;
 		n && this.gyroBias.startAuto(n === !0 ? {} : n);
 	}
@@ -1559,7 +1559,7 @@ var Ge = {
 		}), this.changed();
 	}
 	async open() {
-		this.hid.addEventListener("inputreport", this.onInput), this.hid.opened || (this.log("info", "device.open() を呼びます"), await this.hid.open()), this.log("info", `接続しました: ${this.hid.productName} (VID ${U(this.hid.vendorId)} / PID ${U(this.hid.productId)})`);
+		this.hid.addEventListener("inputreport", this.onInput), this.hid.opened || (this.log("info", "device.open() を呼びます"), await this.hid.open()), this.log("info", `接続しました: ${this.hid.productName} (VID ${H(this.hid.vendorId)} / PID ${H(this.hid.productId)})`);
 	}
 	async close() {
 		this.closed = !0, this.hid.removeEventListener("inputreport", this.onInput);
@@ -1575,20 +1575,20 @@ var Ge = {
 		this.closed = !0, this.log("warn", "デバイスが切断されました");
 	}
 	handleReport(e, t) {
-		let n = q();
+		let n = K();
 		for (this.rawLog.push({
 			t: n,
 			reportId: e,
 			bytes: t.slice()
 		}), this.stats.total++, this.stats.byId[e] = (this.stats.byId[e] ?? 0) + 1, this.stats.firstAt || (this.stats.firstAt = n), this.stats.lastAt = n, this.hzWindow.push(n); this.hzWindow.length && this.hzWindow[0] < n - 1e3;) this.hzWindow.shift();
 		this.stats.hz = this.hzWindow.length;
-		let r = je(e, t);
+		let r = Me(e, t);
 		if (this.latest = r, (r.type === "full" || r.type === "subcommand-reply") && (this.latestStandard = r), r.type === "simple" && (this.lastSimple = {
 			buttonBytes: r.buttonBytes,
 			hat: r.hat
 		}), r.type === "full" && (this.reportRate.push(n), this.processImu(r.imu, n)), r.type === "subcommand-reply") {
 			let e = this.pending.get(r.subcommand);
-			e ? (this.pending.delete(r.subcommand), e(r)) : this.log("in", `要求していない応答 ${U(r.subcommand)} ACK=${U(r.ack)}`, r.reply.slice(0, 16));
+			e ? (this.pending.delete(r.subcommand), e(r)) : this.log("in", `要求していない応答 ${H(r.subcommand)} ACK=${H(r.ack)}`, r.reply.slice(0, 16));
 		}
 		this.version++;
 		for (let e of this.reportListeners) e(r, this);
@@ -1598,9 +1598,9 @@ var Ge = {
 		this.watchImu(e, t);
 		let n = this.lastFullAt ? t - this.lastFullAt : 15;
 		this.lastFullAt = t;
-		let r = this.fixedSampleTime ? Ye : Math.min(.05, Math.max(.001, n / 1e3 / 3)), i = this.imuCal ?? K;
+		let r = this.fixedSampleTime ? Xe : Math.min(.05, Math.max(.001, n / 1e3 / 3)), i = this.imuCal ?? G;
 		for (let t of e) {
-			let e = Ue(t, i), n = Ke(e.accel, this.axisMap), a = Ke(e.gyro, this.axisMap), o = this.gyroBias.push(a);
+			let e = We(t, i), n = qe(e.accel, this.axisMap), a = qe(e.gyro, this.axisMap), o = this.gyroBias.push(a);
 			this.imuLatest = e, this.imuCorrected = {
 				accel: n,
 				gyro: o
@@ -1620,18 +1620,18 @@ var Ge = {
 	}
 	warnAccel() {
 		let e = this.stillAccel.stats;
-		this.accelWarned || e.samples < Ze || Math.abs(e.magnitude - 1) < Xe || (this.accelWarned = !0, this.log("warn", `止まっているときの加速度の大きさが ${e.magnitude.toFixed(3)}G で、1G から外れています。補正値の読み方か換算の誤りが考えられます（重力で向きを補正できなかった割合 ${(e.gravityRejectedRatio * 100).toFixed(0)}%）`));
+		this.accelWarned || e.samples < Qe || Math.abs(e.magnitude - 1) < Ze || (this.accelWarned = !0, this.log("warn", `止まっているときの加速度の大きさが ${e.magnitude.toFixed(3)}G で、1G から外れています。補正値の読み方か換算の誤りが考えられます（重力で向きを補正できなかった割合 ${(e.gravityRejectedRatio * 100).toFixed(0)}%）`));
 	}
 	watchImu(e, t) {
-		e.every((e) => e.accel.every((e) => e === 0) && e.gyro.every((e) => e === 0)) ? (this.imuZeroSince === null && (this.imuZeroSince = t), !this.imuWatch || this.imuReenabling || t - this.imuZeroSince < qe || t - this.imuReenableAt < Je || (this.imuReenabling = !0, this.imuReenableAt = t, this.imuReenableCount++, this.log("warn", `IMUの値が${qe}ms以上0のままなので、IMUを有効にし直します（${this.imuReenableCount}回目）`), this.enableImu(!0).catch((e) => this.log("error", `IMUを有効にし直せませんでした: ${e.message}`)).finally(() => {
+		e.every((e) => e.accel.every((e) => e === 0) && e.gyro.every((e) => e === 0)) ? (this.imuZeroSince === null && (this.imuZeroSince = t), !this.imuWatch || this.imuReenabling || t - this.imuZeroSince < Je || t - this.imuReenableAt < Ye || (this.imuReenabling = !0, this.imuReenableAt = t, this.imuReenableCount++, this.log("warn", `IMUの値が${Je}ms以上0のままなので、IMUを有効にし直します（${this.imuReenableCount}回目）`), this.enableImu(!0).catch((e) => this.log("error", `IMUを有効にし直せませんでした: ${e.message}`)).finally(() => {
 			this.imuReenabling = !1, this.changed();
 		}))) : this.imuZeroSince = null;
 	}
 	sticks() {
 		let e = this.latestStandard;
 		return e ? {
-			left: Be(e.leftStick, this.stickCal.L ?? Fe),
-			right: Be(e.rightStick, this.stickCal.R ?? Fe)
+			left: Ve(e.leftStick, this.stickCal.L ?? Ie),
+			right: Ve(e.rightStick, this.stickCal.R ?? Ie)
 		} : null;
 	}
 	sendSubcommand(e, t = [], n = {}) {
@@ -1643,7 +1643,7 @@ var Ge = {
 		let a = ve[e] ?? "不明";
 		for (let o = 1; o <= r + 1; o++) {
 			if (this.closed) throw Error("デバイスは閉じています");
-			let r = Ce(this.counter++, e, t), s = q(), c = new Promise((t) => {
+			let r = we(this.counter++, e, t), s = K(), c = new Promise((t) => {
 				let r = setTimeout(() => {
 					this.pending.delete(e), t(null);
 				}, n);
@@ -1651,7 +1651,7 @@ var Ge = {
 					clearTimeout(r), t(e);
 				});
 			});
-			i || this.log("out", `→ ${U(e)} ${a}${o > 1 ? `（再送 ${o - 1}）` : ""}`, r.slice(0, 10 + Math.min(t.length, 8)));
+			i || this.log("out", `→ ${H(e)} ${a}${o > 1 ? `（再送 ${o - 1}）` : ""}`, r.slice(0, 10 + Math.min(t.length, 8)));
 			try {
 				await this.hid.sendReport(L.RUMBLE_AND_SUBCOMMAND, r);
 			} catch (t) {
@@ -1662,24 +1662,24 @@ var Ge = {
 				let t = {
 					subcommand: e,
 					ack: l.ack,
-					ok: Me(l.ack),
+					ok: Ne(l.ack),
 					reply: l.reply,
-					roundTripMs: q() - s,
+					roundTripMs: K() - s,
 					attempts: o
 				};
-				return i && t.ok || this.log(t.ok ? "in" : "warn", `← ${U(e)} ${t.ok ? "ACK" : "NACK"} ${U(l.ack)}（${t.roundTripMs.toFixed(0)}ms）`, l.reply.slice(0, 24)), t;
+				return i && t.ok || this.log(t.ok ? "in" : "warn", `← ${H(e)} ${t.ok ? "ACK" : "NACK"} ${H(l.ack)}（${t.roundTripMs.toFixed(0)}ms）`, l.reply.slice(0, 24)), t;
 			}
-			this.log("warn", `${U(e)} の応答が ${n}ms 以内に来ませんでした`);
+			this.log("warn", `${H(e)} の応答が ${n}ms 以内に来ませんでした`);
 		}
-		let o = /* @__PURE__ */ Error(`${U(e)} ${a}: 応答なし`);
+		let o = /* @__PURE__ */ Error(`${H(e)} ${a}: 応答なし`);
 		throw o.subcommand = e, this.log("error", o.message), o;
 	}
 	async readSpi(e, t) {
 		let n = new Uint8Array(t);
 		for (let r = 0; r < t; r += 29) {
-			let i = Math.min(29, t - r), a = await this.sendSubcommand(z.SPI_FLASH_READ, Te(e + r, i), { quiet: !0 });
-			if (!a.ok) throw Error(`SPI ${U(e + r)} の読み出しが拒否されました`);
-			let o = Pe(a.reply);
+			let i = Math.min(29, t - r), a = await this.sendSubcommand(z.SPI_FLASH_READ, Ee(e + r, i), { quiet: !0 });
+			if (!a.ok) throw Error(`SPI ${H(e + r)} の読み出しが拒否されました`);
+			let o = Fe(a.reply);
 			if (o.address !== e + r) throw Error(`SPIの応答アドレスが違います: ${o.address.toString(16)}`);
 			n.set(o.data.slice(0, i), r);
 		}
@@ -1687,7 +1687,7 @@ var Ge = {
 	}
 	async requestDeviceInfo() {
 		let e = await this.sendSubcommand(z.REQUEST_DEVICE_INFO);
-		return this.deviceInfo = Ne(e.reply), this.changed(), this.deviceInfo;
+		return this.deviceInfo = Pe(e.reply), this.changed(), this.deviceInfo;
 	}
 	setInputMode(e) {
 		return this.sendSubcommand(z.SET_INPUT_REPORT_MODE, [e]);
@@ -1702,20 +1702,20 @@ var Ge = {
 		return this.sendSubcommand(z.SET_PLAYER_LIGHTS, [e & 255]);
 	}
 	async rumble(e = 320, t = 160, n = .6, r = 250) {
-		let i = Ee(e, t, n);
-		await this.hid.sendReport(L.RUMBLE_ONLY, we(this.counter++, [...i, ...i])), this.log("out", `振動 ${e}Hz/${t}Hz 振幅${n}`), await new Promise((e) => setTimeout(e, r));
-		let a = Ee(320, 160, 0);
-		await this.hid.sendReport(L.RUMBLE_ONLY, we(this.counter++, [...a, ...a]));
+		let i = De(e, t, n);
+		await this.hid.sendReport(L.RUMBLE_ONLY, Te(this.counter++, [...i, ...i])), this.log("out", `振動 ${e}Hz/${t}Hz 振幅${n}`), await new Promise((e) => setTimeout(e, r));
+		let a = De(320, 160, 0);
+		await this.hid.sendReport(L.RUMBLE_ONLY, Te(this.counter++, [...a, ...a]));
 	}
 	async readCalibration() {
 		let e = await this.readSpi(B.USER_STICK_L_CAL, 11), t = await this.readSpi(B.USER_STICK_R_CAL, 11), n = (e) => e[0] === ye[0] && e[1] === ye[1], r = null, i = null, a = "none";
-		n(e) && (r = G(e.slice(2), "L")), n(t) && (i = G(t.slice(2), "R")), (r || i) && (a = "user"), r ||= G(await this.readSpi(B.FACTORY_STICK_L_CAL, 9), "L"), i ||= G(await this.readSpi(B.FACTORY_STICK_R_CAL, 9), "R"), a === "none" && (r || i) && (a = "factory"), this.stickCal = {
+		n(e) && (r = W(e.slice(2), "L")), n(t) && (i = W(t.slice(2), "R")), (r || i) && (a = "user"), r ||= W(await this.readSpi(B.FACTORY_STICK_L_CAL, 9), "L"), i ||= W(await this.readSpi(B.FACTORY_STICK_R_CAL, 9), "R"), a === "none" && (r || i) && (a = "factory"), this.stickCal = {
 			L: r,
 			R: i,
 			source: a
 		};
 		let o = await this.readSpi(B.USER_IMU_CAL, 26), s = null;
-		return n(o) && (s = Ve(o.slice(2)), s && (this.imuCalSource = "user")), s || (s = Ve(await this.readSpi(B.FACTORY_IMU_CAL, 24)), this.imuCalSource = s ? "factory" : "none"), this.imuCal = s, this.changed(), this.stillAccel.reset(), this.accelWarned = !1, {
+		return n(o) && (s = He(o.slice(2)), s && (this.imuCalSource = "user")), s || (s = He(await this.readSpi(B.FACTORY_IMU_CAL, 24)), this.imuCalSource = s ? "factory" : "none"), this.imuCal = s, this.changed(), this.stillAccel.reset(), this.accelWarned = !1, {
 			stick: this.stickCal,
 			imu: this.imuCal
 		};
@@ -1761,7 +1761,7 @@ var Ge = {
 		], n = [];
 		this.initResults = n, this.imuWatch = !1;
 		for (let e of t) {
-			let t = q();
+			let t = K();
 			try {
 				let r = await e.run();
 				n.push({
@@ -1769,7 +1769,7 @@ var Ge = {
 					label: e.label,
 					ok: !0,
 					detail: r,
-					ms: q() - t
+					ms: K() - t
 				});
 			} catch (r) {
 				n.push({
@@ -1777,7 +1777,7 @@ var Ge = {
 					label: e.label,
 					ok: !1,
 					detail: r.message,
-					ms: q() - t
+					ms: K() - t
 				});
 			}
 			this.changed();
@@ -1785,8 +1785,8 @@ var Ge = {
 		return this.imuZeroSince = null, this.imuWatch = !0, n;
 	}
 	expectAck(e) {
-		if (!e.ok) throw Error(`NACK (${U(e.ack)})`);
-		return `ACK ${U(e.ack)} / ${e.roundTripMs.toFixed(0)}ms${e.attempts > 1 ? ` / 再送${e.attempts - 1}回` : ""}`;
+		if (!e.ok) throw Error(`NACK (${H(e.ack)})`);
+		return `ACK ${H(e.ack)} / ${e.roundTripMs.toFixed(0)}ms${e.attempts > 1 ? ` / 再送${e.attempts - 1}回` : ""}`;
 	}
 	exportRawLog() {
 		return {
@@ -1804,23 +1804,23 @@ var Ge = {
 			reports: this.rawLog.toArray().map((e) => ({
 				t: Math.round(e.t * 10) / 10,
 				id: e.reportId,
-				hex: H(e.bytes)
+				hex: Se(e.bytes)
 			}))
 		};
 	}
-}, et = (e) => `motion-lab.axis.${e}`;
-function tt(e) {
+}, tt = (e) => `motion-lab.axis.${e}`;
+function nt(e) {
 	try {
-		let t = localStorage.getItem(et(e.kind));
+		let t = localStorage.getItem(tt(e.kind));
 		t && (e.axisMap = JSON.parse(t));
 	} catch {}
 }
-function nt(e, t) {
+function rt(e, t) {
 	if (e.axisMap = t, !e.virtual) try {
-		localStorage.setItem(et(e.kind), JSON.stringify(t));
+		localStorage.setItem(tt(e.kind), JSON.stringify(t));
 	} catch {}
 }
-function rt(e, t) {
+function it(e, t) {
 	let n = (e) => Math.hypot(e[0], e[1], e[2]), r = n(e), i = n(t);
 	if (Math.abs(r - 1) > .25 || Math.abs(i - 1) > .25) return {
 		ok: !1,
@@ -1870,7 +1870,7 @@ function rt(e, t) {
 	};
 }
 // src/joycon/VirtualJoyCon.ts
-var it = {
+var at = {
 	dropRate: 0,
 	latencyMs: 8,
 	gyroNoise: .25,
@@ -1880,7 +1880,7 @@ var it = {
 		-.6,
 		.35
 	]
-}, at = {
+}, ot = {
 	accelOrigin: [
 		-120,
 		85,
@@ -1901,29 +1901,29 @@ var it = {
 		13380,
 		13371
 	]
-}, J = {
+}, q = {
 	xCenter: 2010,
 	yCenter: 2085,
 	xMax: 1380,
 	yMax: 1420,
 	xMin: 1350,
 	yMin: 1390
-}, Y = {
+}, J = {
 	xCenter: 2070,
 	yCenter: 1995,
 	xMax: 1410,
 	yMax: 1360,
 	xMin: 1395,
 	yMin: 1405
-}, ot = class {
+}, st = class {
 	vendorId = F;
 	productId;
 	productName;
 	collections = [];
 	opened = !1;
 	faults = {
-		...it,
-		gyroBias: [...it.gyroBias]
+		...at,
+		gyroBias: [...at.gyroBias]
 	};
 	mount = (e) => e;
 	motion = "hold";
@@ -1947,7 +1947,7 @@ var it = {
 	startedAt = 0;
 	listeners = /* @__PURE__ */ new Set();
 	constructor(e = "L") {
-		this.productId = e === "L" ? I.JOYCON_L : I.JOYCON_R, this.productName = e === "L" ? "Joy-Con (L)" : "Joy-Con (R)", this.spi.set(He(at), B.FACTORY_IMU_CAL), this.spi.set(ze(J, "L"), B.FACTORY_STICK_L_CAL), this.spi.set(ze(Y, "R"), B.FACTORY_STICK_R_CAL), this.spi.set([
+		this.productId = e === "L" ? I.JOYCON_L : I.JOYCON_R, this.productName = e === "L" ? "Joy-Con (L)" : "Joy-Con (R)", this.spi.set(Ue(ot), B.FACTORY_IMU_CAL), this.spi.set(Be(q, "L"), B.FACTORY_STICK_L_CAL), this.spi.set(Be(J, "R"), B.FACTORY_STICK_R_CAL), this.spi.set([
 			50,
 			50,
 			50,
@@ -2029,7 +2029,7 @@ var it = {
 		for (let e of xe) this.pressed.has(e.name) && (t[e.byte] |= e.mask);
 		e[2] = t[2], e[3] = t[3], e[4] = t[4];
 		let n = this.side === "L";
-		return e.set(n ? this.stickBytes(J, this.stick.x, this.stick.y) : this.stickBytes(J, 0, 0), 5), e.set(n ? this.stickBytes(Y, 0, 0) : this.stickBytes(Y, this.stick.x, this.stick.y), 8), e[11] = 128, e;
+		return e.set(n ? this.stickBytes(q, this.stick.x, this.stick.y) : this.stickBytes(q, 0, 0), 5), e.set(n ? this.stickBytes(J, 0, 0) : this.stickBytes(J, this.stick.x, this.stick.y), 8), e[11] = 128, e;
 	}
 	handleSubcommand(e, t) {
 		let n = 128, r = [];
@@ -2145,10 +2145,10 @@ var it = {
 					0,
 					1,
 					2
-				].map((e) => a[e] + this.faults.gyroBias[e] + r(this.faults.gyroNoise)), m = We({
+				].map((e) => a[e] + this.faults.gyroBias[e] + r(this.faults.gyroNoise)), m = Ge({
 					accel: this.mount(f),
 					gyro: this.mount(p)
-				}, at), h = 12 + s * 12, _ = (e, t) => {
+				}, ot), h = 12 + s * 12, _ = (e, t) => {
 					let n = t < 0 ? t + 65536 : t;
 					o[e] = n & 255, o[e + 1] = n >> 8 & 255;
 				};
@@ -2159,7 +2159,7 @@ var it = {
 	}
 };
 // src/joycon/hub.ts
-function X() {
+function Y() {
 	return typeof window > "u" ? {
 		ok: !1,
 		reason: "no-webhid",
@@ -2178,7 +2178,7 @@ function X() {
 		message: "WebHIDはHTTPSか localhost でしか使えません。"
 	};
 }
-var st = class {
+var X = class {
 	devices = [];
 	events = new N(100);
 	version = 0;
@@ -2206,7 +2206,7 @@ var st = class {
 		}), this.changed();
 	}
 	watch() {
-		!this.watching && X().ok && (this.watching = !0, navigator.hid.addEventListener("connect", (e) => {
+		!this.watching && Y().ok && (this.watching = !0, navigator.hid.addEventListener("connect", (e) => {
 			this.log("info", `OSが接続を通知: ${e.device.productName}（許可済みのため自動で開きます）`), this.add(e.device);
 		}), navigator.hid.addEventListener("disconnect", (e) => {
 			let t = this.devices.find((t) => t.hid === e.device);
@@ -2214,7 +2214,7 @@ var st = class {
 		}));
 	}
 	async request() {
-		let e = X();
+		let e = Y();
 		if (!e.ok) return this.log("error", e.message), [];
 		this.watch(), this.log("info", "navigator.hid.requestDevice({ filters: [{ vendorId: 0x057E }] }) を呼びます");
 		let t = [];
@@ -2232,7 +2232,7 @@ var st = class {
 		return n;
 	}
 	async restore() {
-		if (!X().ok) return [];
+		if (!Y().ok) return [];
 		this.watch();
 		let e = (await navigator.hid.getDevices()).filter((e) => e.vendorId === F);
 		this.log("info", `許可済みのデバイス: ${e.length}台`);
@@ -2246,8 +2246,8 @@ var st = class {
 	async add(e, t = {}) {
 		let n = this.devices.find((t) => t.hid === e);
 		if (n) return n;
-		let r = new $e(e, t);
-		r.virtual || tt(r);
+		let r = new et(e, t);
+		r.virtual || nt(r);
 		try {
 			await r.open();
 		} catch (t) {
@@ -2259,13 +2259,13 @@ var st = class {
 		return this.changed(), r;
 	}
 	addVirtual(e) {
-		let t = new ot(e);
+		let t = new st(e);
 		return this.add(t, { virtual: !0 });
 	}
 	async remove(e) {
 		await e.close(), this.devices = this.devices.filter((t) => t !== e), this.log("info", `${e.label} を閉じました`), this.changed();
 	}
-}, ct = new st();
+}, ct = new X();
 // src/plugins/joycon.ts
 function lt(e = {}) {
 	let t = {
@@ -2343,7 +2343,8 @@ function lt(e = {}) {
 	};
 }
 // src/plugins/remotePhone.ts
-function ut(e) {
+var ut = "motion-sensors-";
+function dt(e) {
 	let t = new BroadcastChannel(e), n = null, r = null;
 	return t.onmessage = (e) => n?.(e.data), queueMicrotask(() => r?.("open")), {
 		send: (e) => t.postMessage(e),
@@ -2352,7 +2353,7 @@ function ut(e) {
 		close: () => t.close()
 	};
 }
-function dt(e, t) {
+function ft(e, t) {
 	let n = new e(t, { debug: 0 }), r = null, i = null, a = null;
 	return n.on("open", () => a?.("open")), n.on("connection", (e) => {
 		r = e, e.on("data", (e) => i?.(e)), e.on("open", () => a?.("peer-connected")), e.on("close", () => a?.("closed"));
@@ -2367,7 +2368,7 @@ function dt(e, t) {
 		close: () => n.destroy()
 	};
 }
-function ft(e, t) {
+function pt(e, t) {
 	let n = new e(void 0, { debug: 0 }), r = null, i = null, a = null;
 	return n.on("open", () => {
 		r = n.connect(t, {
@@ -2385,13 +2386,19 @@ function ft(e, t) {
 		close: () => n.destroy()
 	};
 }
-function pt(e = 6) {
+var mt = [
+	"primary",
+	"secondary",
+	"tertiary",
+	"menu"
+];
+function ht(e = 6) {
 	let t = "";
 	for (let n = 0; n < e; n++) t += "abcdefghjkmnpqrstuvwxyz23456789"[Math.floor(Math.random() * 31)];
 	return t;
 }
-function mt(e) {
-	let t = e.code ?? pt(), n = (e.idPrefix ?? "ttr-") + t, r = null, i = "idle", a = "", o = null, s = null, c = 0, l = null, u = "out", d = {
+function gt(e) {
+	let t = e.code ?? ht(), n = (e.idPrefix ?? "motion-sensors-") + t, r = null, i = "idle", a = "", o = null, s = null, c = 0, l = null, u = "out", d = {
 		x: 0,
 		y: 0
 	}, f = 0, p = {}, m = {}, h = /* @__PURE__ */ new Set(), _ = () => h.forEach((e) => e()), v = () => performance.now(), y = (e) => {
@@ -2409,6 +2416,9 @@ function mt(e) {
 			case "cal":
 				Array.isArray(e.q) && (l = g(M(e.q))), _();
 				break;
+			case "tap":
+				mt.includes(e.id) && (p[e.id] = v() + 150);
+				break;
 			case "smash":
 				p.primary = v() + 150;
 				break;
@@ -2421,7 +2431,7 @@ function mt(e) {
 					y: Math.max(-1, Math.min(1, e.y ?? 0))
 				};
 				break;
-			case "btn": m[e.id] = !!e.down;
+			case "btn": mt.includes(e.id) && (m[e.id] = !!e.down);
 		}
 	};
 	return {
@@ -2497,7 +2507,7 @@ function mt(e) {
 		};
 	}
 }
-function ht(e) {
+function _t(e) {
 	let t = e.transport, n = null, r = 0, i = Math.PI / 180, a = (e) => {
 		if (e.beta === null && e.alpha === null) return;
 		let t = j(e.alpha ?? 0, e.beta ?? 0, e.gamma ?? 0);
@@ -2531,12 +2541,12 @@ function ht(e) {
 		},
 		async start() {
 			let n = window.DeviceMotionEvent, r = window.DeviceOrientationEvent;
-			if (typeof n?.requestPermission == "function" && await n.requestPermission() !== "granted") throw Error("動きのセンサーが許可されていません");
-			if (typeof r?.requestPermission == "function" && await r.requestPermission() !== "granted") throw Error("向きのセンサーが許可されていません");
-			window.addEventListener("deviceorientation", a), window.addEventListener("devicemotion", o), t.send({
+			if (t.send({
 				t: "hello",
 				face: e.face ?? "out"
-			});
+			}), typeof n?.requestPermission == "function" && await n.requestPermission() !== "granted") throw Error("動きのセンサーが許可されていません");
+			if (typeof r?.requestPermission == "function" && await r.requestPermission() !== "granted") throw Error("向きのセンサーが許可されていません");
+			window.addEventListener("deviceorientation", a), window.addEventListener("devicemotion", o);
 		},
 		stop() {
 			window.removeEventListener("deviceorientation", a), window.removeEventListener("devicemotion", o), t.close();
@@ -2549,7 +2559,10 @@ function ht(e) {
 			});
 		},
 		tap(e) {
-			t.send({ t: e === "primary" ? "smash" : "spin" });
+			t.send({
+				t: "tap",
+				id: e
+			});
 		},
 		button(e, n) {
 			t.send({
@@ -2596,7 +2609,7 @@ var Z = {
 	hand: "right",
 	reach: 1.1,
 	aspect: 16 / 9
-}, gt = (e) => ({
+}, vt = (e) => ({
 	x: e === "right" ? .45 : -.45,
 	y: .9
 });
@@ -2614,10 +2627,10 @@ function $(e, t = Q) {
 		confidence: l
 	};
 }
-function _t(e, t, n = Q) {
+function yt(e, t, n = Q) {
 	let r = $(e, n);
 	if (!r) return null;
-	let i = t ?? gt(n.hand), a = {
+	let i = t ?? vt(n.hand), a = {
 		x: s((r.rel.x - i.x) / n.reach, -1, 1),
 		y: s((r.rel.y - i.y) / n.reach, -1, 1)
 	}, o = e[Z.NOSE], c = e[Z.L_WRIST], l = e[Z.R_WRIST];
@@ -2628,7 +2641,7 @@ function _t(e, t, n = Q) {
 		confidence: r.confidence
 	};
 }
-function vt(e, t = {}) {
+function bt(e, t = {}) {
 	let n = t.hand ?? "right", r = t.aspect ?? 16 / 9, i = .18, a = .5, o = .45, s = Array.from({ length: 33 }, () => ({
 		x: .5,
 		y: .5,
@@ -2669,11 +2682,11 @@ function vt(e, t = {}) {
 		y: ((n === "left" ? u.y : l.y) + .2) / 2
 	}), s;
 }
-var yt = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14", bt = {
+var xt = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14", St = {
 	lite: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
 	full: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task"
 };
-function xt(e = {}) {
+function Ct(e = {}) {
 	let t = {
 		...Q,
 		...e
@@ -2742,10 +2755,10 @@ function xt(e = {}) {
 				try {
 					let s = e.loadVision ? await e.loadVision() : await import(
 						/* @vite-ignore */
-						`${yt}/vision_bundle.mjs`
-), c = await s.FilesetResolver.forVisionTasks(e.wasmBase ?? `${yt}/wasm`), l = (t) => s.PoseLandmarker.createFromOptions(c, {
+						`${xt}/vision_bundle.mjs`
+), c = await s.FilesetResolver.forVisionTasks(e.wasmBase ?? `${xt}/wasm`), l = (t) => s.PoseLandmarker.createFromOptions(c, {
 						baseOptions: {
-							modelAssetPath: e.modelUrl ?? bt[e.model ?? "lite"],
+							modelAssetPath: e.modelUrl ?? St[e.model ?? "lite"],
 							delegate: t
 						},
 						runningMode: "VIDEO",
@@ -2776,7 +2789,7 @@ function xt(e = {}) {
 			d = !1, a?.getTracks().forEach((e) => e.stop()), a = null, o?.close(), o = null, u = !1, s = null, n = "idle", h();
 		},
 		read() {
-			return s ? _t(s, l, t) : null;
+			return s ? yt(s, l, t) : null;
 		},
 		setNeutral() {
 			let e = s ? $(s, t) : null;
@@ -2786,19 +2799,19 @@ function xt(e = {}) {
 	};
 }
 // src/joycon/index.ts
-var St = /* @__PURE__ */ t({
+var wt = /* @__PURE__ */ t({
 	BUTTONS: () => xe,
-	DEFAULT_FAULTS: () => it,
-	DEFAULT_IMU_CAL: () => K,
-	DEFAULT_STICK_CAL: () => Fe,
+	DEFAULT_FAULTS: () => at,
+	DEFAULT_IMU_CAL: () => G,
+	DEFAULT_STICK_CAL: () => Ie,
 	FULL_REPORT_INTERVAL_MS: () => 15,
-	IDENTITY_AXIS_MAP: () => Ge,
+	IDENTITY_AXIS_MAP: () => Ke,
 	IMU_SAMPLES_PER_REPORT: () => 3,
-	IMU_SAMPLE_DT: () => Ye,
+	IMU_SAMPLE_DT: () => Xe,
 	INPUT_REPORT: () => R,
 	INPUT_REPORT_LABEL: () => _e,
-	JoyConDevice: () => $e,
-	JoyConHub: () => st,
+	JoyConDevice: () => et,
+	JoyConHub: () => X,
 	KIND_LABEL: () => ge,
 	NEUTRAL_RUMBLE: () => be,
 	NINTENDO_VENDOR_ID: () => F,
@@ -2810,49 +2823,49 @@ var St = /* @__PURE__ */ t({
 	SUBCOMMAND: () => z,
 	SUBCOMMAND_LABEL: () => ve,
 	USER_CAL_MAGIC: () => ye,
-	VIRTUAL_IMU_CAL: () => at,
-	VIRTUAL_STICK_CAL_L: () => J,
-	VIRTUAL_STICK_CAL_R: () => Y,
-	VirtualJoyCon: () => ot,
-	applyAxisMap: () => Ke,
-	applyStickCalibration: () => Be,
-	buildRumbleReport: () => we,
-	buildSubcommandReport: () => Ce,
-	convertImu: () => Ue,
-	decodeImuCalibration: () => Ve,
-	decodeStickCalibration: () => G,
-	detectHidSupport: () => X,
-	encodeImuCalibration: () => He,
-	encodeImuRaw: () => We,
-	encodeRumble: () => Ee,
-	encodeStickCalibration: () => ze,
-	fitAxisMap: () => rt,
-	hex: () => H,
-	hexByte: () => U,
-	isAck: () => Me,
+	VIRTUAL_IMU_CAL: () => ot,
+	VIRTUAL_STICK_CAL_L: () => q,
+	VIRTUAL_STICK_CAL_R: () => J,
+	VirtualJoyCon: () => st,
+	applyAxisMap: () => qe,
+	applyStickCalibration: () => Ve,
+	buildRumbleReport: () => Te,
+	buildSubcommandReport: () => we,
+	convertImu: () => We,
+	decodeImuCalibration: () => He,
+	decodeStickCalibration: () => W,
+	detectHidSupport: () => Y,
+	encodeImuCalibration: () => Ue,
+	encodeImuRaw: () => Ge,
+	encodeRumble: () => De,
+	encodeStickCalibration: () => Be,
+	fitAxisMap: () => it,
+	hex: () => Se,
+	hexByte: () => H,
+	isAck: () => Ne,
 	joyConHub: () => ct,
 	kindFromProductId: () => he,
-	loadAxisMap: () => tt,
-	pack12bit9: () => Le,
-	parseButtons: () => Oe,
-	parseDeviceInfo: () => Ne,
-	parseHex: () => Se,
-	parseImu: () => Ae,
-	parseInputReport: () => je,
-	parseSpiReadReply: () => Pe,
-	parseStick: () => De,
-	saveAxisMap: () => nt,
-	spiReadArgs: () => Te,
+	loadAxisMap: () => nt,
+	pack12bit9: () => Re,
+	parseButtons: () => ke,
+	parseDeviceInfo: () => Pe,
+	parseHex: () => Ce,
+	parseImu: () => je,
+	parseInputReport: () => Me,
+	parseSpiReadReply: () => Fe,
+	parseStick: () => Oe,
+	saveAxisMap: () => rt,
+	spiReadArgs: () => Ee,
 	toBytes: () => V,
-	unpack12bit9: () => Ie
+	unpack12bit9: () => Le
 });
 // src/index.ts
-function Ct(e) {
+function Tt(e) {
 	let t = ie(e), n = lt();
 	return t.use(n), t.use(ue()), t.use(pe()), t.use(ce()), {
 		hub: t,
 		joycon: n
 	};
 }
-export { r as BUTTON_IDS, Q as DEFAULT_POSE_MAP, a as DEFAULT_SETTINGS, o as DEG, x as GyroBiasEstimator, c as IDENTITY_QUAT, st as JoyConHub, S as LowPass, C as LowPass2, y as MadgwickFilter, re as MotionHub, i as NO_BUTTONS, Z as POSE, ae as ReportRateMeter, N as RingBuffer, k as SWING_FULL_POINTER, O as SWING_FULL_RAD_S, oe as StillAccelMeter, te as SwingDetector, n as VERSION, ut as broadcastChannelTransport, xt as cameraPlugin, s as clamp, Ct as createDefaultHub, ie as createMotionHub, ht as createRemoteController, X as detectHidSupport, pe as deviceMotionPlugin, rt as fitAxisMap, ue as gamepadProvider, g as gravityInSensor, ct as joyConHub, St as joycon, lt as joyconProvider, ce as keyboardPlugin, tt as loadAxisMap, pt as newPairCode, ft as peerJsClientTransport, dt as peerJsHostTransport, P as phoneSensors, fe as phoneTiltScreen, _t as poseToReading, d as qConj, f as qFromAxisAngle, p as qFromEuler, _ as qFromGravity, u as qMul, l as qNormalize, h as qRotate, m as qToEuler, j as quatFromDeviceOrientation, M as quatFromXYZW, w as radialDeadzone, mt as remotePhonePlugin, T as responseCurve, nt as saveAxisMap, de as screenAngle, vt as syntheticPose, E as tiltFromGravity, A as tiltFromOrientation, v as vLen, $ as wristRelative };
+export { r as BUTTON_IDS, Q as DEFAULT_POSE_MAP, ut as DEFAULT_REMOTE_ID_PREFIX, a as DEFAULT_SETTINGS, o as DEG, x as GyroBiasEstimator, c as IDENTITY_QUAT, X as JoyConHub, S as LowPass, C as LowPass2, y as MadgwickFilter, re as MotionHub, i as NO_BUTTONS, Z as POSE, ae as ReportRateMeter, N as RingBuffer, k as SWING_FULL_POINTER, O as SWING_FULL_RAD_S, oe as StillAccelMeter, te as SwingDetector, n as VERSION, dt as broadcastChannelTransport, Ct as cameraPlugin, s as clamp, Tt as createDefaultHub, ie as createMotionHub, _t as createRemoteController, Y as detectHidSupport, pe as deviceMotionPlugin, it as fitAxisMap, ue as gamepadProvider, g as gravityInSensor, ct as joyConHub, wt as joycon, lt as joyconProvider, ce as keyboardPlugin, nt as loadAxisMap, ht as newPairCode, pt as peerJsClientTransport, ft as peerJsHostTransport, P as phoneSensors, fe as phoneTiltScreen, yt as poseToReading, d as qConj, f as qFromAxisAngle, p as qFromEuler, _ as qFromGravity, u as qMul, l as qNormalize, h as qRotate, m as qToEuler, j as quatFromDeviceOrientation, M as quatFromXYZW, w as radialDeadzone, gt as remotePhonePlugin, T as responseCurve, rt as saveAxisMap, de as screenAngle, bt as syntheticPose, E as tiltFromGravity, A as tiltFromOrientation, v as vLen, $ as wristRelative };
 
