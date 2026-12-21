@@ -2,9 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Box, Button, Grid, Slider, Stack, TextField, Typography } from '@mui/material';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { DEFAULT_LATERAL_AIM_OPTIONS, parseImuRecording, trackLateralAim, type ImuRecording, type LateralAimOptions } from '@motion-lab/sensors';
+import ArmView3D from '../components/ArmView3D';
 import DeviceBar from '../components/DeviceBar';
 import SensorFailed from '../components/SensorFailed';
 import { KV, PageHeader, Section } from '../components/common';
+import { armPose } from '../lib/armPose';
 import { downloadRecording, useLateralOptions, useLiveAim } from '../lib/lateralInput';
 import { useTicker } from '../lib/store/hooks';
 import { mono } from '../theme';
@@ -19,6 +21,9 @@ const SLIDERS: Array<{ key: keyof LateralAimOptions; label: string; min: number;
   { key: 'settleMs', label: '振りのあと止める時間', min: 0, max: 800, step: 50, format: (v) => `${v}ミリ秒`, help: '振り終わりの戻りで位置が動かないよう、振りのあとしばらく止めます。' },
   { key: 'deadbandDeg', label: '無視する遅い回転', min: 0, max: 15, step: 0.5, format: (v) => `${v}度/秒`, help: 'これより遅い回転は向きに足しません。止まっているのに位置が少しずつずれるときに上げます。' },
 ];
+
+const cm = (v: number) => (Math.abs(v) < 0.5 ? '0cm' : `${v > 0 ? '右' : '左'}へ${Math.abs(v).toFixed(0)}cm`);
+const depthDeg = (v: number) => (Math.abs(v) < 0.5 ? '0度' : `${v > 0 ? '奥' : '手前'}へ${Math.abs(v).toFixed(0)}度`);
 
 /** 右が正の角度を、向きつきの言葉にする */
 const sideDeg = (v: number) => (Math.abs(v) < 0.5 ? '0度' : `${v > 0 ? '右' : '左'}へ${Math.abs(v).toFixed(0)}度`);
@@ -207,6 +212,23 @@ export default function FootworkLab() {
                 読み込めませんでした。{loadError}
               </Alert>
             )}
+          </Section>
+        </Grid>
+
+        <Grid size={12}>
+          <Section
+            title="腕の動き"
+            subtitle="手がどう動いたと計算しているかを、肩とひじを支点にした弧で見せます。ドラッグで回せます。腕の長さは決め打ちなので、腕の形は目安です。"
+          >
+            <ArmView3D getAngles={() => liveRef.current} side={device?.kind === 'joycon-left' ? 'left' : 'right'} />
+            <Box sx={{ mt: 2 }}>
+              <KV
+                rows={[
+                  ['横の動き（計算した値）', cm(armPose(live).lateralCm)],
+                  ['前後の傾き（測った値）', depthDeg(live.forwardDeg)],
+                ]}
+              />
+            </Box>
           </Section>
         </Grid>
 
