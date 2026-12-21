@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Box, Button, Grid, Slider, Stack, TextField, Typography } from '@mui/material';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { DEFAULT_LATERAL_AIM_OPTIONS, LateralAim, parseImuRecording, trackLateralAim, type ImuRecording, type ImuSampleRow, type LateralAimOptions } from '@motion-lab/sensors';
-import DeviceBar, { useSelectedDevice } from '../components/DeviceBar';
+import { DEFAULT_LATERAL_AIM_OPTIONS, parseImuRecording, trackLateralAim, type ImuRecording, type LateralAimOptions } from '@motion-lab/sensors';
+import DeviceBar from '../components/DeviceBar';
+import SensorFailed from '../components/SensorFailed';
 import { KV, PageHeader, Section } from '../components/common';
+import { downloadRecording, useLateralOptions, useLiveAim } from '../lib/lateralInput';
 import { useTicker } from '../lib/store/hooks';
 import { mono } from '../theme';
 
@@ -12,58 +14,38 @@ const CHART_POINTS = 1500;
 const TOUCH = { minHeight: 44 } as const;
 
 const SLIDERS: Array<{ key: keyof LateralAimOptions; label: string; min: number; max: number; step: number; format: (v: number) => string; help: string }> = [
-  { key: 'rangeDeg', label: '端までの角度', min: 10, max: 90, step: 1, format: (v) => `${v}度`, help: '構えからこの角度だけ腕を回すと、位置が端になります。小さいほど、少しの動きで大きく動きます。' },
-  { key: 'swingDeg', label: '振りとみなす回転の速さ', min: 150, max: 1500, step: 10, format: (v) => `${v}度/秒`, help: 'これより速く回っている間は振りとみなし、位置を動かしません。' },
+  { key: 'widthCm', label: '腕を振る幅', min: 20, max: 80, step: 5, format: (v) => `${v}cm`, help: '手を左右にこの幅だけ振ると、左端から右端まで動きます。小さいほど、少しの動きで大きく動きます。腕の長さから見積もった目安です。' },
+  { key: 'swingDeg', label: '振りとみなす回転の速さ', min: 300, max: 1500, step: 10, format: (v) => `${v}度/秒`, help: 'これより速く回っている間は、球を打つ振りとみなして位置を動かしません。左右に速く振ると止まってしまうときに上げます。' },
   { key: 'settleMs', label: '振りのあと止める時間', min: 0, max: 800, step: 50, format: (v) => `${v}ミリ秒`, help: '振り終わりの戻りで位置が動かないよう、振りのあとしばらく止めます。' },
-  { key: 'deadbandDeg', label: '無視する遅い回転', min: 0, max: 15, step: 0.5, format: (v) => `${v}度/秒`, help: 'これより遅い回転は足しません。止まっているのに位置が少しずつずれるときに上げます。' },
+  { key: 'deadbandDeg', label: '無視する遅い回転', min: 0, max: 15, step: 0.5, format: (v) => `${v}度/秒`, help: 'これより遅い回転は向きに足しません。止まっているのに位置が少しずつずれるときに上げます。' },
 ];
 
-/** いまの機器から、腕の向きで左右の位置を出す。記録中なら、サンプルを記録にためる */
-function useLiveAim(options: LateralAimOptions) {
-  const device = useSelectedDevice();
-  const [recording, setRecording] = useState(false);
-  const live = useRef({ position: 0, yawDeg: 0, rate: 0, frozen: false });
-  const rows = useRef<ImuSampleRow[]>([]);
-  const aim = useRef(new LateralAim(options));
-  aim.current.options = options;
-  const recordingRef = useRef(false);
-  recordingRef.current = recording;
-
-  useEffect(() => {
-    if (!device) return;
-    aim.current.reset();
-    return device.onImuSample((t, a, g) => {
-      if (recordingRef.current) rows.current.push([t, a[0], a[1], a[2], g[0], g[1], g[2]]);
-      const f = aim.current.push(t, a, g);
-      live.current = { position: f.position, yawDeg: f.yawDeg, rate: f.rate, frozen: f.frozen };
-    });
-  }, [device]);
-
-  const start = () => {
-    rows.current = [];
-    setRecording(true);
-  };
-  const stop = (): ImuRecording | null => {
-    setRecording(false);
-    if (!device || rows.current.length === 0) return null;
-    return { v: 1, kind: device.kind, note: `Motion Labで記録（${new Date().toLocaleString('ja-JP')}）`, sampleDt: 0.005, samples: rows.current };
-  };
-  return { device, live: live.current, recenter: () => aim.current.recenter(), recording, recordedCount: () => rows.current.length, start, stop };
-}
+/** 右が正の角度を、向きつきの言葉にする */
+const sideDeg = (v: number) => (Math.abs(v) < 0.5 ? '0度' : `${v > 0 ? '右' : '左'}へ${Math.abs(v).toFixed(0)}度`);
 
 function positionLabel(p: number): string {
   if (Math.abs(p) < 0.05) return '真ん中';
   return `${p > 0 ? '右' : '左'}へ${Math.round(Math.abs(p) * 100)}%`;
 }
 
-function PositionTrack({ position }: { position: number }) {
-  const pct = 50 + position * 45;
-  const label = positionLabel(position);
+function PositionTrack({ positionAt }: { positionAt: (now: number) => number }) {
+  const dot = useRef<HTMLDivElement>(null);
+  const read = useRef(positionAt);
+  read.current = positionAt;
+  // 画面全体の描き直しは粗いので、丸印だけを画面のコマごとに動かす
+  useEffect(() => {
+    let raf = requestAnimationFrame(function loop(now) {
+      if (dot.current) dot.current.style.left = `${50 + read.current(now) * 45}%`;
+      raf = requestAnimationFrame(loop);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  const label = positionLabel(positionAt(performance.now()));
   return (
     <Box>
       <Box role="img" aria-label={`左右の位置: ${label}`} sx={{ position: 'relative', height: 48, border: 1, borderColor: 'divider', borderRadius: 1 }}>
         <Box sx={{ position: 'absolute', left: '50%', top: 6, bottom: 6, width: '1px', bgcolor: 'divider' }} />
-        <Box sx={{ position: 'absolute', top: 10, width: 28, height: 28, ml: '-14px', borderRadius: '50%', bgcolor: 'primary.main', left: `${pct}%` }} />
+        <Box ref={dot} sx={{ position: 'absolute', top: 10, width: 28, height: 28, ml: '-14px', borderRadius: '50%', bgcolor: 'primary.main', left: '50%' }} />
       </Box>
       <Stack direction="row" sx={{ justifyContent: 'space-between', mt: 0.5 }}>
         <Typography variant="body2" color="text.secondary">左端</Typography>
@@ -72,15 +54,6 @@ function PositionTrack({ position }: { position: number }) {
       </Stack>
     </Box>
   );
-}
-
-function downloadRecording(rec: ImuRecording) {
-  const blob = new Blob([JSON.stringify(rec)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `imu-${rec.kind}-${Date.now()}.json`;
-  a.click();
-  URL.revokeObjectURL(a.href);
 }
 
 function ReplayChart({ rec, options }: { rec: ImuRecording; options: LateralAimOptions }) {
@@ -95,7 +68,7 @@ function ReplayChart({ rec, options }: { rec: ImuRecording; options: LateralAimO
     }
     return out;
   }, [frames, t0]);
-  const yaws = frames.map((f) => f.yawDeg);
+  const range = (values: number[]) => `右へ${Math.max(0, Math.max(...values)).toFixed(0)}度・左へ${Math.max(0, -Math.min(...values)).toFixed(0)}度`;
   const durationS = (rec.samples[rec.samples.length - 1][0] - t0) / 1000;
 
   return (
@@ -103,7 +76,8 @@ function ReplayChart({ rec, options }: { rec: ImuRecording; options: LateralAimO
       <KV
         rows={[
           ['記録', `${rec.kind} / ${rec.samples.length}サンプル / ${durationS.toFixed(1)}秒`],
-          ['向きの幅', `右へ${Math.max(0, -Math.min(...yaws)).toFixed(0)}度・左へ${Math.max(0, Math.max(...yaws)).toFixed(0)}度`],
+          ['倒した幅', range(frames.map((f) => f.tiltDeg))],
+          ['向きの幅', range(frames.map((f) => -f.yawDeg))],
           ['止めた時間', `${((frames.filter((f) => f.frozen).length * rec.sampleDt)).toFixed(1)}秒（振りの最中と直後）`],
         ]}
       />
@@ -129,8 +103,9 @@ function ReplayChart({ rec, options }: { rec: ImuRecording; options: LateralAimO
 
 export default function FootworkLab() {
   useTicker(15);
-  const [options, setOptions] = useState<LateralAimOptions>(DEFAULT_LATERAL_AIM_OPTIONS);
-  const { device, live, recenter, recording, recordedCount, start, stop } = useLiveAim(options);
+  const [options, setOptions] = useLateralOptions();
+  const { device, sensor, live: liveRef, positionAt, recenter, recording, recordedCount, start, stop } = useLiveAim(options);
+  const live = liveRef.current;
   const [rec, setRec] = useState<ImuRecording | null>(null);
   const [paste, setPaste] = useState('');
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -148,27 +123,28 @@ export default function FootworkLab() {
     <>
       <PageHeader
         title="フットワーク"
-        goal="座ったまま、Joy-Conを持った腕を左右に動かした量から、左右の位置を出します。腕を左右に動かすと、Joy-Conは肩を中心に回るので、その回転（上向きの軸のまわりの向き）を使います。姿勢の計算は使わないので、強く振ったあとも位置はずれません。動きを記録しておけば、設定を変えながら同じ動きで比べられます。"
+        goal="座ったまま、Joy-Conを持った腕を左右に振った量から、左右の位置を出します。腕を振ると、Joy-Conは左右に倒れたり、向きが変わったりします。その両方を手の横の動きに直して足し合わせます。動きを記録しておけば、設定を変えながら同じ動きで比べられます。"
       />
       <DeviceBar device={device} />
+      {device && sensor === 'failed' && <SensorFailed />}
 
       <Grid container spacing={2.5}>
         <Grid size={{ xs: 12, md: 6 }}>
           <Section
             title="いまの位置"
-            subtitle="Joy-Conを胸の前で構えてから「ここを真ん中にする」を押し、腕を左右に動かしてください。"
+            subtitle="Joy-Conを縦に持ち、ボタンの面を自分に向けて胸の前で構えます。「ここを真ん中にする」を押してから、腕を左右に振ってください。"
             action={
               <Button size="small" onClick={recenter} sx={TOUCH}>
                 ここを真ん中にする
               </Button>
             }
           >
-            <PositionTrack position={live.position} />
+            <PositionTrack positionAt={positionAt} />
             <Box sx={{ mt: 2 }}>
               <KV
                 rows={[
-                  ['構えからの向き', <span style={{ fontFamily: mono }}>{live.yawDeg.toFixed(1)}度</span>],
-                  ['上向きの軸のまわりの回転', <span style={{ fontFamily: mono }}>{live.rate.toFixed(0)}度/秒</span>],
+                  ['倒した角度', <span style={{ fontFamily: mono }}>{sideDeg(live.tiltDeg)}</span>],
+                  ['向き', <span style={{ fontFamily: mono }}>{sideDeg(-live.yawDeg)}</span>],
                   ['振り', live.frozen ? '振りの最中か直後（位置を止めています）' : '—'],
                 ]}
               />

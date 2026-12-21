@@ -7,6 +7,7 @@ export * from './core/types';
 export { MotionHub, createMotionHub, type MotionHubOptions } from './core/hub';
 export { SwingDetector, SWING_FULL_RAD_S, SWING_FULL_POINTER } from './core/swing';
 export { LateralAim, DEFAULT_LATERAL_AIM_OPTIONS, trackLateralAim, type LateralAimOptions, type LateralAimFrame } from './core/lateralAim';
+export { ReportClock, PositionSmoother, DEFAULT_POSITION_SMOOTHER_OPTIONS, type PositionSmootherOptions } from './core/smoothing';
 export { parseImuRecording, type ImuRecording, type ImuSampleRow } from './core/imuRecording';
 export { tiltFromOrientation, quatFromDeviceOrientation, quatFromXYZW } from './core/orientation';
 export * from './core/math';
