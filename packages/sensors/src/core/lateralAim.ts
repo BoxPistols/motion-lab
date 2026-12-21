@@ -34,6 +34,8 @@ export interface LateralAimFrame {
   tiltDeg: number;
   /** 構えからの向き [度]。上から見て反時計回り（左へ回す）が正 */
   yawDeg: number;
+  /** 構えから前後に傾けた角度 [度]。先を奥へ倒すのが正。左右の位置には使わない */
+  forwardDeg: number;
   /** 左右の位置。右端が+1、左端が-1 */
   position: number;
   /** 上向きの軸のまわりの角速度 [度/秒] */
@@ -45,9 +47,9 @@ export interface LateralAimFrame {
 /** 1サンプルの時間幅の上限 [秒]。報告が途切れたあとに、大きな時間幅で一気に足さないため */
 const MAX_DT = 0.05;
 /** 倒れるときに手が回る半径 [cm]。ひじから手までのおよその長さ */
-const TILT_RADIUS_CM = 35;
+export const TILT_RADIUS_CM = 35;
 /** 向きが変わるときに手が回る半径 [cm]。軽く曲げた腕の、肩から手までのおよその長さ */
-const YAW_RADIUS_CM = 60;
+export const YAW_RADIUS_CM = 60;
 /** 上の向きを加速度へ寄せる速さ（時定数） [秒] */
 const GRAVITY_TAU = 0.5;
 /** 加速度を重力とみなせる範囲。腕を振っている間は遠心力が混ざるので使わない */
@@ -72,6 +74,7 @@ const FACE: Vec3 = [0, 0, 1];
 const SIDE: Vec3 = [1, 0, 0];
 /** 見る軸がこれより真上・真下に近いと、水平の向きが決まらない */
 const HEADING_MIN = 0.3;
+const wrap180 = (d: number) => d - 360 * Math.round(d / 360);
 
 export class LateralAim {
   options: LateralAimOptions;
@@ -87,6 +90,8 @@ export class LateralAim {
   private heading = 0;
   private centerHeading = 0;
   private centerTilt = 0;
+  private forward = 0;
+  private centerForward = 0;
   private position = 0;
   private lastT: number | null = null;
   private lastSwingAt = -Infinity;
@@ -102,6 +107,8 @@ export class LateralAim {
     this.heading = 0;
     this.centerHeading = 0;
     this.centerTilt = 0;
+    this.forward = 0;
+    this.centerForward = 0;
     this.position = 0;
   }
 
@@ -109,6 +116,7 @@ export class LateralAim {
   recenter(): void {
     if (this.up) this.startHeading(this.up);
     this.centerTilt = this.tilt();
+    this.centerForward = this.forward;
     this.position = 0;
   }
 
@@ -132,7 +140,7 @@ export class LateralAim {
       const handCm = TILT_RADIUS_CM * Math.sin(clamp(tiltDeg, 90) * RAD) + YAW_RADIUS_CM * Math.sin(clamp(-yawDeg, 90) * RAD);
       this.position = clamp(handCm / (o.widthCm / 2), 1);
     }
-    return { t, tiltDeg, yawDeg, position: this.position, rate, frozen };
+    return { t, tiltDeg, yawDeg, forwardDeg: this.trackForward(up), position: this.position, rate, frozen };
   }
 
   private tilt(): number {
@@ -140,8 +148,13 @@ export class LateralAim {
   }
 
   private yaw(): number {
-    const d = this.heading - this.centerHeading;
-    return d - 360 * Math.round(d / 360);
+    return wrap180(this.heading - this.centerHeading);
+  }
+
+  private trackForward(up: Vec3): number {
+    // 横の軸が真上に近い間は前後の角度が決まらないので、前の値を保つ
+    if (Math.hypot(up[1], up[2]) >= HEADING_MIN) this.forward = Math.atan2(up[2], up[1]) / RAD;
+    return wrap180(this.forward - this.centerForward);
   }
 
   /** ジャイロで上の向きを回し、静かなときだけ加速度へ寄せる */
@@ -151,6 +164,8 @@ export class LateralAim {
       if (n < 1e-6) return FACE;
       this.up = normalize(accel);
       this.startHeading(this.up);
+      this.trackForward(this.up);
+      this.centerForward = this.forward;
       return this.up;
     }
     const next = rotateSeen(this.up, gyroDeg, dt);

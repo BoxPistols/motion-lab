@@ -38,7 +38,7 @@ import {
   toBytes,
 } from './protocol';
 import { ReportRateMeter, StillAccelMeter } from '../core/diagnostics';
-import { degToRadVec, GyroBiasEstimator, MadgwickFilter, type GyroBiasAutoOptions } from '../core/filters';
+import { degToRadVec, GyroBiasEstimator, MadgwickFilter, TiltAligner, type GyroBiasAutoOptions } from '../core/filters';
 import type { Vec3 } from '../core/math';
 import { RingBuffer } from '../core/RingBuffer';
 
@@ -172,6 +172,7 @@ export class JoyConDevice {
   /** IMU処理 */
   readonly filter = new MadgwickFilter(0.08);
   readonly gyroBias = new GyroBiasEstimator();
+  private readonly tiltAligner = new TiltAligner();
   axisMap: AxisMap = IDENTITY_AXIS_MAP;
   imuLatest: ImuSample | null = null;
   /** バイアス補正・軸変換後の値 */
@@ -345,6 +346,7 @@ export class JoyConDevice {
       const gyro = this.gyroBias.push(gyroDeg);
       this.imuLatest = conv;
       this.imuCorrected = { accel, gyro };
+      this.tiltAligner.push(this.filter, gyro, accel);
       this.filter.update(degToRadVec(gyro), accel, dt);
       if (this.gyroBias.calibrated) this.stillAccel.push(accel, gyro);
       this.imuSampleCount++;

@@ -33,7 +33,7 @@ const UPRIGHT: Mat = [
   [0, 1, 0],
 ];
 
-function run(rates: Array<[Vec3, number]>) {
+function runFrame(rates: Array<[Vec3, number]>) {
   const aim = new LateralAim();
   let r = UPRIGHT;
   let t = 0;
@@ -47,10 +47,20 @@ function run(rates: Array<[Vec3, number]>) {
     }
   }
   for (let i = 0; i < 200; i++) last = aim.push((t += 5), upSeen(r), [0, 0, 0]);
-  return last.position;
+  return last;
 }
+const run = (rates: Array<[Vec3, number]>) => runFrame(rates).position;
 
 describe('前後の動き', () => {
+  it('先を奥へ30度倒すとforwardDegが+30、手前へ倒すと-30になる', () => {
+    expect(runFrame([[[-100, 0, 0], 300]]).forwardDeg).toBeCloseTo(30, 0);
+    expect(runFrame([[[100, 0, 0], 300]]).forwardDeg).toBeCloseTo(-30, 0);
+  });
+
+  it('左右に倒しただけでは、forwardDegは動かない', () => {
+    expect(Math.abs(runFrame([[[0, 0, -100], 300]]).forwardDeg)).toBeLessThan(1);
+  });
+
   it('真ん中で前後に30度傾けても、左右の位置はほとんど動かない', () => {
     expect(Math.abs(run([[[100, 0, 0], 300]]))).toBeLessThan(0.05);
   });
