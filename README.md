@@ -128,7 +128,7 @@ Webゲームにモーション入力（Joy-Con・スマホ・カメラ・Gamepad
 /plugin install motion-sensors@motion-lab
 ```
 
-いまはリポジトリが非公開なので、入れられるのはこのリポジトリを読める人だけ。中身は `plugins/motion-sensors/`。モジュールを作り直したら `pnpm build:plugin` で同梱し直す。
+リポジトリは公開しているので、だれでも上の2行で入れられる。中身は `plugins/motion-sensors/`。モジュールを作り直したら `pnpm build:plugin` で同梱し直す。
 
 スキルの中身は3つの層に分かれている。
 
