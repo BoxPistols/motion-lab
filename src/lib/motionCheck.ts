@@ -42,6 +42,11 @@ const STILL_MS = 400;
 /** 持ち上げたとみなす傾き[deg]、平らに戻ったとみなす傾き[deg] */
 const LIFT_DEG = 18;
 const FLAT_DEG = 8;
+/**
+ * 回転から予測した傾きと、加速度の傾きの差の上限（傾きに対する割合）。
+ * 回転の符号が逆なら約2倍、回転が出ていなければ1倍になる
+ */
+const MAX_TILT_ERROR = 0.6;
 /** 回したとみなす角度[deg] */
 const TWIST_DEG = 45;
 
@@ -62,6 +67,54 @@ function dominant(v: Vec3, i: number) {
 
 const AXIS = ['x（右）', 'y（奥）', 'z（上）'];
 
+/** ゼロ点を測るサンプル数（約1.5秒） */
+const ZERO_SAMPLES = 300;
+/** 測り始めてよいとみなす、直近の角速度の振れ幅[deg/s]と、見る数（約0.4秒） */
+const REST_SPAN_DPS = 6;
+const REST_COUNT = 27;
+
+/** 直近の角速度がほぼ一定か。大きさでなく振れ幅で見るのは、ゼロ点がずれていても置いてあれば止まっていると分かるため */
+function atRest(recent: Vec3[]) {
+  const v = recent.slice(-REST_COUNT);
+  if (v.length < REST_COUNT) return false;
+  return [0, 1, 2].every((i) => {
+    const xs = v.map((g) => g[i]);
+    return Math.max(...xs) - Math.min(...xs) < REST_SPAN_DPS;
+  });
+}
+
+/** GyroBiasEstimatorのうち、ここで使う分 */
+interface ZeroPointSource {
+  readonly collectingManual: boolean;
+  start(samples: number, onDone?: (r: { ok: boolean }) => void): void;
+}
+
+/**
+ * 確認の前に、置いて止めた状態で角速度のゼロ点を測る。
+ * 自動の補正は大きなずれ（5deg/s超）を採らないので、残ったずれが確認中に積み上がり、軸が合っていても外れるため。
+ */
+export class ZeroPointGate {
+  ready = false;
+  private run = 0;
+
+  reset() {
+    this.ready = false;
+    this.run++;
+  }
+
+  /**
+   * 描画のたびに、直近の角速度[deg/s]を渡して呼ぶ。測れなかったときや、ほかの測定に置き換えられたときは測り直す。
+   * 動かしている間は始めない。測定中は、手で始める補正のボタンが押せなくなるため
+   */
+  poll(source: ZeroPointSource, recent: Vec3[]) {
+    if (this.ready || source.collectingManual || !atRest(recent)) return;
+    const run = ++this.run;
+    source.start(ZERO_SAMPLES, (r) => {
+      if (r.ok && run === this.run) this.ready = true;
+    });
+  }
+}
+
 export class MotionChecker {
   index = 0;
   state: CheckState = { kind: 'waiting', hint: '' };
@@ -71,6 +124,10 @@ export class MotionChecker {
   private moving = false;
   /** 動き始めてから積み上げた回転[deg] */
   private turned: Vec3 = [0, 0, 0];
+  /** 平らなときの重力の向きを、角速度で運んだもの。加速度と比べて、回転の向きが合っているかを見る */
+  private predicted: Vec3 = [0, 0, 1];
+  /** この段で、平らに止まっている所を見たか。ゆっくり持ち上げると、動き出しを角速度では見分けられないため */
+  private flatSeen = false;
   private lastT: number | null = null;
 
   get step() {
@@ -85,6 +142,7 @@ export class MotionChecker {
     this.state = { kind: 'waiting', hint: '' };
     this.flatRef = null;
     this.stillMs = 0;
+    this.flatSeen = false;
     this.moving = false;
     this.turned = [0, 0, 0];
     this.lastT = null;
@@ -94,6 +152,7 @@ export class MotionChecker {
   retry() {
     this.state = { kind: 'waiting', hint: '' };
     this.stillMs = 0;
+    this.flatSeen = false;
     this.moving = false;
     this.turned = [0, 0, 0];
   }
@@ -120,23 +179,31 @@ export class MotionChecker {
 
     if (!this.moving) {
       // 平らで止まっている間は、積み上げを0に戻して動き出しを待つ
-      if (tilt > FLAT_DEG) {
+      if (tilt > FLAT_DEG && !this.flatSeen) {
         if (settled) this.state = { kind: 'waiting', hint: 'いったん平らに戻して止めてください' };
         else this.state = { kind: 'waiting', hint: '' };
         return;
       }
-      if (still) {
+      if (still && tilt <= FLAT_DEG) {
+        this.flatSeen = true;
         this.turned = [0, 0, 0];
         this.state = { kind: 'waiting', hint: '' };
         return;
       }
       // 平らな所を通って動き出した時点から積み上げる
       this.turned = [0, 0, 0];
+      this.predicted = ref;
       this.moving = true;
     }
 
     const s = dt / 1000;
     this.turned = [this.turned[0] + gyro[0] * s, this.turned[1] + gyro[1] * s, this.turned[2] + gyro[2] * s];
+    const w = gyro.map((v) => v * s * (Math.PI / 180)) as Vec3;
+    const p = this.predicted;
+    // 止まった物の向きは、センサーから見ると逆に回る（dp/dt = p × ω）
+    const next: Vec3 = [p[0] + p[1] * w[2] - p[2] * w[1], p[1] + p[2] * w[0] - p[0] * w[2], p[2] + p[0] * w[1] - p[1] * w[0]];
+    const n = len(next) || 1;
+    this.predicted = [next[0] / n, next[1] / n, next[2] / n];
     if (!settled) {
       this.state = { kind: 'waiting', hint: '動きを見ています' };
       return;
@@ -191,12 +258,8 @@ export class MotionChecker {
     const front = this.step === 'front';
     // 奥を持ち上げると重力（上向き）がyの+に、右を持ち上げるとxの+に出る
     const ai = front ? 1 : 0;
-    // 奥を持ち上げる回転はxまわりの+、右を持ち上げる回転はyまわりの−
-    const gi = front ? 0 : 1;
-    const gSign = front ? 1 : -1;
-    const g = this.turned;
     const delta: Vec3 = [a[0] - this.flatRef![0], a[1] - this.flatRef![1], a[2] - this.flatRef![2]];
-    const detail = `加速度（G）: ${fv(a)} ／ 回転（°）: ${fd(g)}`;
+    const detail = `加速度（G）: ${fv(a)} ／ 回転（°）: ${fd(this.turned)} ／ 回転から予測した加速度: ${fv(this.predicted)}`;
     const name = front ? '奥' : '右';
 
     if (!dominant(delta, ai)) {
@@ -216,9 +279,10 @@ export class MotionChecker {
       );
       return;
     }
-    if (!dominant(g, gi) || Math.sign(g[gi]) !== gSign) {
+    // 1つの軸の回転だけを見ると、持ち上げるときに手が少しひねれただけで外れるので、傾きの予測で比べる
+    if (angleDeg(this.predicted, a) > angleDeg(a, this.flatRef!) * MAX_TILT_ERROR) {
       this.fail(
-        '傾きは合っていますが、回転の向き（角速度）が合っていません。このままだと、動かした瞬間に3Dの表示が逆へ動きます。この結果を開発側に伝えてください。',
+        '傾きは合っていますが、回転の向き（角速度）が合っていません。このままだと、動かした瞬間に3Dの表示が逆へ動きます。「記録を保存」で、原因を調べるためのファイルを残せます。',
         detail,
       );
       return;
@@ -235,7 +299,7 @@ export class MotionChecker {
     }
     if (g[2] < 0) {
       this.fail(
-        '時計回りの反応になりました。反時計回り（左回り）に回していれば、回転の向き（角速度）が合っていません。この結果を開発側に伝えてください。',
+        '時計回りの反応になりました。反時計回り（左回り）に回していれば、回転の向き（角速度）が合っていません。「記録を保存」で、原因を調べるためのファイルを残せます。',
         detail,
       );
       return;
@@ -247,6 +311,7 @@ export class MotionChecker {
     this.index++;
     this.state = this.finished ? { kind: 'passed' } : { kind: 'waiting', hint: '' };
     this.stillMs = 0;
+    this.flatSeen = false;
     this.moving = false;
     this.turned = [0, 0, 0];
   }

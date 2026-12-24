@@ -112,18 +112,23 @@ export default function AxisWizard({ device, open, onClose }: { device: JoyConDe
   const finish = async () => {
     if (!map) return;
     setBusy(true);
+    setError('');
     saveAxisMap(device, map);
     // 軸が変わったので、姿勢とジャイロのずれは測り直す
     device.gyroBias.reset();
     const a = device.imuLatest?.accel;
     if (a) device.filter.resetFromAccel(applyAxisMap(a, map));
-    await new Promise<void>((res) =>
+    const ok = await new Promise<boolean>((res) =>
       device.gyroBias.start(600, (r) => {
         if (r.ok && device.imuCorrected) device.filter.resetFromAccel(device.imuCorrected.accel);
-        res();
+        res(r.ok);
       }),
     );
     setBusy(false);
+    if (!ok) {
+      setError('Joy-Conが動いていたので、ゼロ点を測れませんでした。机に置いて手を離し、もう一度「仕上げ」を押してください。');
+      return;
+    }
     setDone(true);
   };
 

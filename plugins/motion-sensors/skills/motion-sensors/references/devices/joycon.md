@@ -4,6 +4,7 @@
 - 先に OS の Bluetooth 設定でペアリングする。`joyConHub.request()` で選び、`device.initialize()` で初期化する
 - 初期化の手順: 0x02 デバイス情報 → 0x10 SPIから補正値 → 0x03 モード0x30 → 0x40 IMU有効化 → 0x48 振動有効化 → 0x30 ランプ
 - **モードを先に切り替えてから IMU を有効にする。** 逆の順では、ACK が返っても 0x30 のレポートの IMU の値が 0 のままになることが実機であった。0 が 400ms 続いたら、`device` が 0x40 01 を1秒に1回まで送り直す（`device.imuReenableCount` で回数を見られる）
+- 傾きは、最初のサンプルで加速度に合わせ、止まっているのに15度以上ずれていたら合わせ直す（水平の向きはなるべく保つ）。利用する側で `filter.resetFromAccel()` を呼ばなくてよい
 - 0x30 は約15ms（66Hz）ごと、1レポートにIMU 3サンプル
 - 姿勢は Madgwick フィルター（`device.filter`）。地磁気が無いのでヨーはずれる。傾きは重力から出すのでずれない
 - ジャイロのゼロ点: 既定で、止めている間に約1秒ごとに測り続ける（`device.gyroBias.auto`）。つないだ直後に動かしていても、あとで止めたときに入る。毎秒5度より大きい値と、前の値から1度以上離れた値は、ゆっくり一定に回している区間かもしれないので採らない（離れた値は5回続いたら採る）。決まりは `new JoyConDevice(hid, { autoGyroBias: { ... } })` で変えられ、`false` で止まる。すぐ測りたいときは `device.gyroBias.start(600, onDone)`（約3秒、止まっていれば必ず採る）
@@ -12,6 +13,36 @@
 - IMU の軸の向きは L/R で違うことがある。`device.axisMap` で並べ替え、平置きで z ≈ +1G、上端を上げて y が+、右側を上げて x が+ になるように合わせる
 - Steam・BetterJoy など、コントローラーを掴むアプリがあると開けない
 - プロトコルはコミュニティの解析資料（dekuNukem/Nintendo_Switch_Reverse_Engineering）による。書き込み系のサブコマンド（0x11 SPI書き込みなど）は送らない
+
+## 左右2台を同時に読む
+
+`MotionHub` が読むソースは一度に1つ。両手に別々の役を割り当てるときは、`joyConHub.devices` を直接読む。
+
+```js
+import { joyConHub, gravityInSensor } from './motion-sensors.js';
+
+// クリックの中で呼ぶ。選択の画面は1回に1台なので、2台なら2回押してもらう
+connectButton.onclick = async () => {
+  for (const d of await joyConHub.request()) await d.initialize();
+};
+
+function readHands() {
+  const hands = { left: null, right: null };
+  for (const d of joyConHub.devices) {
+    if (d.closed || !d.imuCorrected) continue;
+    const side = d.kind === 'joycon-left' ? 'left' : d.kind === 'joycon-right' ? 'right' : null;
+    if (!side) continue;
+    hands[side] = {
+      up: gravityInSensor(d.filter.q),              // 機器から見た上の向き
+      speedDeg: Math.hypot(...d.imuCorrected.gyro), // 回る速さ [度/秒]
+    };
+  }
+  return hands; // 毎フレーム1回呼ぶ
+}
+```
+
+- 振りの速さは、2台を足さずに速いほうを使う。足すと、両手で軽く振っただけで強い振りになる
+- 同じ Joy-Con が Gamepad API にも見えることがある。両方読むなら、つないだ機器と同じ製品番号のゲームパッドを読み飛ばす
 
 ## 実機なしで確かめる
 

@@ -11,6 +11,8 @@ export declare class MadgwickFilter {
     constructor(beta?: number);
     reset(q?: Quat): void;
     resetFromAccel(accel: Vec3): void;
+    /** 水平の向きをなるべく変えずに、傾きだけを加速度に合わせる */
+    alignTilt(accel: Vec3): void;
     /**
      * @param gyro 角速度 [rad/s]
      * @param accel 加速度 [G]。向きを補正に使い、大きさが 1G から 0.6 以上外れているサンプルでは補正しない
@@ -18,6 +20,17 @@ export declare class MadgwickFilter {
      */
     update(gyro: Vec3, accel: Vec3, dt: number): void;
     gravity(): Vec3;
+}
+/**
+ * フィルターの傾きを、最初のサンプルと、止まっているのに大きくずれているときに、加速度へ合わせる。
+ * フィルターの補正は毎秒約9度なので、取り付けの向きが違う機器では、これが無いと合うまで数十秒かかる。
+ */
+export declare class TiltAligner {
+    private started;
+    private count;
+    reset(): void;
+    /** 合わせたら true を返す。filter.update() の前に呼ぶ */
+    push(filter: MadgwickFilter, gyroDeg: Vec3, accel: Vec3): boolean;
 }
 /** ゼロ点を止めている間に測り続けるときの決まり */
 export interface GyroBiasAutoOptions {

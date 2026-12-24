@@ -1,4 +1,4 @@
-import { clamp, DEG, gravityInSensor, IDENTITY_QUAT, qFromGravity, qNormalize, type Quat, type Vec2, type Vec3, vLen } from './math';
+import { clamp, DEG, gravityInSensor, IDENTITY_QUAT, qFromAxisAngle, qFromGravity, qMul, qNormalize, type Quat, type Vec2, type Vec3, vLen } from './math';
 
 /**
  * Madgwickフィルター（IMU版: ジャイロ + 加速度）。
@@ -20,6 +20,23 @@ export class MadgwickFilter {
 
   resetFromAccel(accel: Vec3) {
     this.q = qFromGravity(accel);
+  }
+
+  /** 水平の向きをなるべく変えずに、傾きだけを加速度に合わせる */
+  alignTilt(accel: Vec3) {
+    const n = vLen(accel);
+    if (n < 1e-6) return;
+    const a: Vec3 = [accel[0] / n, accel[1] / n, accel[2] / n];
+    const g = this.gravity();
+    const axis: Vec3 = [a[1] * g[2] - a[2] * g[1], a[2] * g[0] - a[0] * g[2], a[0] * g[1] - a[1] * g[0]];
+    const s = vLen(axis);
+    const c = a[0] * g[0] + a[1] * g[1] + a[2] * g[2];
+    // ちょうど逆さまでは回す軸が決まらないので、加速度だけから決め直す
+    if (s < 1e-6) {
+      if (c < 0) this.resetFromAccel(accel);
+      return;
+    }
+    this.q = qNormalize(qMul(this.q, qFromAxisAngle(axis, Math.atan2(s, c))));
   }
 
   /**
@@ -71,6 +88,49 @@ export class MadgwickFilter {
 
   gravity(): Vec3 {
     return gravityInSensor(this.q);
+  }
+}
+
+/** これより速く回っている間は、加速度を重力とみなさない [deg/s] */
+const STILL_GYRO_DEG = 40;
+/** 加速度の大きさが1Gからこれ以上外れている間は、重力とみなさない [G] */
+const STILL_ACCEL_G = 0.1;
+/** 傾きがこれより大きくずれていたら合わせ直す [度]。小さいずれはフィルターの補正に任せる */
+const REALIGN_DEG = 15;
+/** 振りの途中で一瞬だけ条件を満たしたときに合わせ直さないよう、続けて満たすのを待つサンプル数（約0.1秒） */
+const REALIGN_SAMPLES = 20;
+
+/**
+ * フィルターの傾きを、最初のサンプルと、止まっているのに大きくずれているときに、加速度へ合わせる。
+ * フィルターの補正は毎秒約9度なので、取り付けの向きが違う機器では、これが無いと合うまで数十秒かかる。
+ */
+export class TiltAligner {
+  private started = false;
+  private count = 0;
+
+  reset() {
+    this.started = false;
+    this.count = 0;
+  }
+
+  /** 合わせたら true を返す。filter.update() の前に呼ぶ */
+  push(filter: MadgwickFilter, gyroDeg: Vec3, accel: Vec3): boolean {
+    const n = vLen(accel);
+    // 有効になる前のIMUは0を返すので、値が入るまで待つ
+    if (n < 0.4) return false;
+    if (!this.started) {
+      this.started = true;
+      filter.resetFromAccel(accel);
+      return true;
+    }
+    const g = filter.gravity();
+    const cos = (accel[0] * g[0] + accel[1] * g[1] + accel[2] * g[2]) / n;
+    const off = vLen(gyroDeg) < STILL_GYRO_DEG && Math.abs(n - 1) < STILL_ACCEL_G && cos < Math.cos(REALIGN_DEG * DEG);
+    this.count = off ? this.count + 1 : 0;
+    if (this.count < REALIGN_SAMPLES) return false;
+    this.count = 0;
+    filter.alignTilt(accel);
+    return true;
   }
 }
 

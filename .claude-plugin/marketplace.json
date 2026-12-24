@@ -11,7 +11,7 @@
       "name": "motion-sensors",
       "source": "./plugins/motion-sensors",
       "description": "Joy-Con(WebHID)・スマホのセンサー・スマホリモコン・カメラ(MediaPipe)・Gamepad・キーボードを1つの MotionFrame にそろえるセンサーモジュールを、Webゲームやツールに組み込む",
-      "version": "0.5.0",
+      "version": "0.6.0",
       "category": "development"
     }
   ]

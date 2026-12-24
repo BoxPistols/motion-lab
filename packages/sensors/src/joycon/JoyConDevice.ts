@@ -1,3 +1,4 @@
+import { ReportClock } from '../core/smoothing';
 import {
   type ControllerKind,
   FULL_REPORT_INTERVAL_MS,
@@ -37,7 +38,7 @@ import {
   toBytes,
 } from './protocol';
 import { ReportRateMeter, StillAccelMeter } from '../core/diagnostics';
-import { degToRadVec, GyroBiasEstimator, MadgwickFilter, type GyroBiasAutoOptions } from '../core/filters';
+import { degToRadVec, GyroBiasEstimator, MadgwickFilter, TiltAligner, type GyroBiasAutoOptions } from '../core/filters';
 import type { Vec3 } from '../core/math';
 import { RingBuffer } from '../core/RingBuffer';
 
@@ -171,6 +172,7 @@ export class JoyConDevice {
   /** IMU処理 */
   readonly filter = new MadgwickFilter(0.08);
   readonly gyroBias = new GyroBiasEstimator();
+  private readonly tiltAligner = new TiltAligner();
   axisMap: AxisMap = IDENTITY_AXIS_MAP;
   imuLatest: ImuSample | null = null;
   /** バイアス補正・軸変換後の値 */
@@ -201,6 +203,7 @@ export class JoyConDevice {
   private pending = new Map<number, (r: Extract<ParsedReport, { type: 'subcommand-reply' }> | null) => void>();
   private hzWindow: number[] = [];
   private lastFullAt = 0;
+  private readonly sampleClock = new ReportClock(FULL_REPORT_INTERVAL_MS);
   private listeners = new Set<() => void>();
   private imuSampleListeners = new Set<(t: number, accel: Vec3, gyroDeg: Vec3) => void>();
   private reportListeners = new Set<(r: ParsedReport, d: JoyConDevice) => void>();
@@ -230,7 +233,7 @@ export class JoyConDevice {
   /* -------------------------- 購読 -------------------------- */
 
   /**
-   * IMUの1サンプルごとに呼ぶ。t は、報告が届いた時刻から、5msおきのサンプルの時刻に割り戻したもの [ms]。
+   * IMUの1サンプルごとに呼ぶ。t は、報告が届いた時刻のばらつきをならし、5msおきのサンプルの時刻に割り戻したもの [ms]。
    * accel [G] と gyroDeg [deg/s] は共通座標で、ゼロ点を引いたあと。記録や、左右の位置の判定（LateralAim）に使う
    */
   onImuSample(fn: (t: number, accel: Vec3, gyroDeg: Vec3) => void) {
@@ -333,6 +336,7 @@ export class JoyConDevice {
     this.lastFullAt = t;
     // 1レポートに3サンプル（5ms間隔）。届いた間隔から求めるときも、極端な値にしない
     const dt = this.fixedSampleTime ? IMU_SAMPLE_DT : Math.min(0.05, Math.max(0.001, elapsed / 1000 / IMU_SAMPLES_PER_REPORT));
+    const measuredAt = this.sampleClock.push(t);
     const cal = this.imuCal ?? DEFAULT_IMU_CAL;
     for (let i = 0; i < raw.length; i++) {
       const s = raw[i];
@@ -342,11 +346,12 @@ export class JoyConDevice {
       const gyro = this.gyroBias.push(gyroDeg);
       this.imuLatest = conv;
       this.imuCorrected = { accel, gyro };
+      this.tiltAligner.push(this.filter, gyro, accel);
       this.filter.update(degToRadVec(gyro), accel, dt);
       if (this.gyroBias.calibrated) this.stillAccel.push(accel, gyro);
       this.imuSampleCount++;
       if (this.imuSampleListeners.size) {
-        const ts = t - (raw.length - 1 - i) * IMU_SAMPLE_DT * 1000;
+        const ts = measuredAt - (raw.length - 1 - i) * IMU_SAMPLE_DT * 1000;
         for (const fn of this.imuSampleListeners) fn(ts, accel, gyro);
       }
     }
