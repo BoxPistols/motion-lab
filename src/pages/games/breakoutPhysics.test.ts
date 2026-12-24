@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BALL_R, FIELD, MAX_SPEED_RATIO, newBreakout, PADDLE, paddleXFrom, SERVE_WAIT, step, type BreakoutEvent, type BreakoutState } from './breakoutPhysics';
+import { BALL_R, FIELD, MAX_SPEED_RATIO, MAX_TOTAL_RATIO, newBreakout, nextStage, PADDLE, paddleXFrom, SERVE_WAIT, STAGE_SPEED_UP, step, type BreakoutEvent, type BreakoutState } from './breakoutPhysics';
 
 const DT = 1 / 60;
 /** ラケットの中心をxに置くための、左右の位置 */
@@ -90,5 +90,31 @@ describe('breakoutPhysics', () => {
     expect(s.lives).toBe(2);
     expect(s.speed).toBe(10);
   });
-});
 
+  it('ずっと同じ速さのモードでは、返しても速くならない', () => {
+    const s = newBreakout(10, 'steady');
+    let hits = 0;
+    for (let i = 0; i < 20000 && hits < 5; i++) if (step(s, positionFor(s.ball.x), DT).includes('paddle')) hits++;
+    expect(hits).toBe(5);
+    expect(s.speed).toBe(10);
+  });
+
+  it('次のステージでは、ブロックが戻って少し速くなり、残りの球は変わらない', () => {
+    const s = newBreakout(10);
+    s.lives = 2;
+    s.speed = 17;
+    s.bricks.forEach((b) => (b.alive = false));
+    nextStage(s);
+    expect(s).toMatchObject({ stage: 2, lives: 2, serveIn: SERVE_WAIT });
+    expect(s.bricks.every((b) => b.alive)).toBe(true);
+    expect(s.speed).toBeCloseTo(10 * STAGE_SPEED_UP, 5);
+  });
+
+  it('ステージがいくつ進んでも、速さは上限を超えない', () => {
+    const s = newBreakout(14);
+    for (let i = 0; i < 20; i++) nextStage(s);
+    expect(s.baseSpeed).toBeCloseTo(14 * MAX_TOTAL_RATIO, 5);
+    for (let i = 0; i < 2000; i++) step(s, positionFor(s.ball.x), DT);
+    expect(s.speed).toBeLessThanOrEqual(14 * MAX_TOTAL_RATIO + 1e-9);
+  });
+});

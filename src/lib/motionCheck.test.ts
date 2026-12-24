@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { MotionChecker, type Vec3 } from './motionCheck';
+import { GyroBiasEstimator } from '@motion-lab/sensors';
+import { MotionChecker, ZeroPointGate, type Vec3 } from './motionCheck';
 
 const DT = 15;
 const DEG = Math.PI / 180;
@@ -15,9 +16,9 @@ function rig(gyroSign: Vec3 = [1, 1, 1], accelFlip: Vec3 = [1, 1, 1]) {
     }
   };
   const still = (a: Vec3 = [0, 0, 1], ms = 600) => feed(a, [0, 0, 0], ms);
-  /** 軸（0: x, 1: y）まわりにdeg度だけ、0.5秒かけて回す */
-  const tilt = (axis: 0 | 1, deg: number) => {
-    const n = 500 / DT;
+  /** 軸（0: x, 1: y）まわりにdeg度だけ、ms（既定は0.5秒）かけて回す */
+  const tilt = (axis: 0 | 1, deg: number, ms = 500) => {
+    const n = ms / DT;
     const w = deg / (n * DT / 1000);
     let a: Vec3 = [0, 0, 1];
     for (let i = 1; i <= n; i++) {
@@ -44,7 +45,7 @@ function rig(gyroSign: Vec3 = [1, 1, 1], accelFlip: Vec3 = [1, 1, 1]) {
     still();
     twist(90);
   };
-  return { c, still, tilt, twist, all };
+  return { c, feed, still, tilt, twist, all };
 }
 
 describe('MotionChecker', () => {
@@ -113,6 +114,30 @@ describe('MotionChecker', () => {
     expect(r.c.step).toBe('front');
   });
 
+  it('持ち上げながら水平にもひねっても、傾きの変化と合っていれば通る', () => {
+    const r = rig();
+    r.still();
+    // 先に机の上で40度ひねり、続けて奥を持ち上げる。回転はzのほうが大きい
+    r.feed([0, 0, 1], [0, 0, 80], 500);
+    r.tilt(0, 30);
+    expect(r.c.step).toBe('right');
+  });
+
+  it('止まっているのと同じくらいゆっくり持ち上げても、始まりを見落とさない', () => {
+    const r = rig();
+    r.still();
+    r.tilt(0, 30, 5000);
+    expect(r.c.step).toBe('right');
+  });
+
+  it('回転がまったく出ていなければ、奥の段で止まる', () => {
+    const r = rig([0, 0, 0]);
+    r.still();
+    r.still();
+    r.tilt(0, 30);
+    expect(r.c.state.kind).toBe('failed');
+  });
+
   it('失敗した段からやり直せる', () => {
     const r = rig();
     r.still();
@@ -122,5 +147,57 @@ describe('MotionChecker', () => {
     r.still();
     r.tilt(0, 30);
     expect(r.c.step).toBe('right');
+  });
+});
+
+describe('ZeroPointGate', () => {
+  const push = (e: GyroBiasEstimator, g: (i: number) => Vec3, n: number) => {
+    let last: Vec3 = [0, 0, 0];
+    for (let i = 0; i < n; i++) last = e.push(g(i));
+    return last;
+  };
+
+  const rest: Vec3[] = Array.from({ length: 30 }, () => [-3.5, 5.5, -1]);
+
+  it('動かしている間は測り始めない', () => {
+    const e = new GyroBiasEstimator();
+    new ZeroPointGate().poll(e, rest.map((_, i) => [i, 0, 0]));
+    expect(e.collectingManual).toBe(false);
+  });
+
+  it('自動の補正が採らない大きなずれも、置いて測れば0になる', () => {
+    const e = new GyroBiasEstimator();
+    e.startAuto();
+    expect(push(e, () => [-3.5, 5.5, -1], 1200)).toEqual([-3.5, 5.5, -1]);
+    const z = new ZeroPointGate();
+    z.poll(e, rest);
+    const left = push(e, () => [-3.5, 5.5, -1], 300);
+    expect(z.ready).toBe(true);
+    for (const v of left) expect(v).toBeCloseTo(0);
+  });
+
+  it('動いていて測れなければ、次のpollで測り直す', () => {
+    const e = new GyroBiasEstimator();
+    const z = new ZeroPointGate();
+    z.poll(e, rest);
+    push(e, (i) => [i % 2 ? 20 : -20, 0, 0], 300);
+    expect(z.ready).toBe(false);
+    z.poll(e, rest);
+    push(e, () => [1, 0, 0], 300);
+    expect(z.ready).toBe(true);
+  });
+
+  it('ほかの測定が動いている間は割り込まず、resetの前に始めた結果は使わない', () => {
+    const e = new GyroBiasEstimator();
+    let other = false;
+    e.start(100, () => (other = true));
+    const z = new ZeroPointGate();
+    z.poll(e, rest);
+    push(e, () => [0, 0, 0], 100);
+    expect(other).toBe(true);
+    z.poll(e, rest);
+    z.reset();
+    push(e, () => [0, 0, 0], 300);
+    expect(z.ready).toBe(false);
   });
 });

@@ -3,21 +3,20 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Box, Button, Stack, Typography } from '@mui/material';
-import { armPose, type ArmAngles, type ArmPose, type Point } from '../lib/armPose';
+import { armPose, type ArmAngles, type ArmPose, type Point, type Side } from '../lib/armPose';
 import { useSceneColors } from '../lib/store/sceneColors';
 
-type Side = 'left' | 'right';
 type View = keyof typeof VIEWS;
 
 const SHOULDER_Y = 0.42;
 const SHOULDER_X = 0.2;
-const TARGET: Point = [0, 0.3, -0.25];
+const TARGET: Point = [0, 0.48, -0.2];
 /** 後ろから見ると、画面の左右と本人の左右がそろう。正面からは逆になる */
 const VIEWS = {
-  back: { label: '後ろ', at: [0.35, 1.15, 1.15] },
-  front: { label: '正面', at: [0, 0.45, -1.85] },
-  top: { label: '上', at: [0, 1.9, -0.24] },
-  side: { label: '横', at: [1.6, 0.4, -0.25] },
+  back: { label: '後ろ', at: [0.45, 1.3, 1.75] },
+  front: { label: '正面', at: [0, 0.6, -2.4] },
+  top: { label: '上', at: [0, 2.6, -0.19] },
+  side: { label: '横', at: [2.2, 0.55, -0.2] },
 } satisfies Record<string, { label: string; at: Point }>;
 
 const FOV = 40;
@@ -84,14 +83,26 @@ const ORIGIN: Point = [0, 0, 0];
 const upperArm = (p: ArmPose): [Point, Point] => [ORIGIN, p.elbow];
 const foreArm = (p: ArmPose): [Point, Point] => [p.elbow, p.hand];
 
-function Arm({ getAngles }: { getAngles: () => ArmAngles }) {
+/** 高さと傾きのどちらで上下を決めるかが切り替わったときに、腕が跳ばないようにならす [秒] */
+const SMOOTH_TAU = 0.06;
+const wrap180 = (deg: number) => deg - 360 * Math.round(deg / 360);
+
+function Arm({ getAngles, side }: { getAngles: () => ArmAngles; side: Side }) {
   const { resolve, mode } = useSceneColors();
-  const pose = useRef(armPose(getAngles()));
+  const pose = useRef(armPose(getAngles(), side));
+  const shown = useRef<ArmAngles>({ ...getAngles() });
   const elbow = useRef<THREE.Mesh>(null);
   const joycon = useRef<THREE.Group>(null);
-  useFrame(() => {
+  useFrame((_, dt) => {
     const a = getAngles();
-    pose.current = armPose(a);
+    const k = 1 - Math.exp(-dt / SMOOTH_TAU);
+    const s = shown.current;
+    for (const key of ['tiltDeg', 'yawDeg', 'forwardDeg'] as const) {
+      // 180度をまたいでも、近いほうへ回す
+      s[key] = wrap180(s[key] + k * wrap180(a[key] - s[key]));
+    }
+    s.heightCm += k * (a.heightCm - s.heightCm);
+    pose.current = armPose(s, side);
     elbow.current?.position.set(...pose.current.elbow);
     joycon.current?.position.set(...pose.current.hand);
     // 倒した角度は本体の横の軸の傾きなので、この順に掛けると、測った3つの角度がそのまま再現される
@@ -113,7 +124,7 @@ function Arm({ getAngles }: { getAngles: () => ArmAngles }) {
       <Limb pose={pose} ends={foreArm} color={body} radius={0.032} />
       <Path pose={pose} pick={(p) => p.yawArc} color={used} radius={0.009} />
       <Path pose={pose} pick={(p) => p.tiltArc} color={used} radius={0.009} />
-      <Path pose={pose} pick={(p) => p.forwardArc} color={resolve('var(--ml-muted)')} radius={0.005} dashed />
+      <Path pose={pose} pick={(p) => p.liftArc} color={resolve('var(--ml-muted)')} radius={0.005} dashed />
       <group ref={joycon}>
         <mesh>
           <boxGeometry args={[0.036, 0.102, 0.024]} />
@@ -192,7 +203,7 @@ function Legend({ body }: { body: string }) {
   return (
     <Stack direction="row" sx={{ flexWrap: 'wrap', columnGap: 3, rowGap: 1 }}>
       {item(line('var(--ml-blue)', 'solid'), '横の動き（左右の位置に使う）')}
-      {item(line('var(--ml-muted)', 'dashed'), '前後の動き（使わない）')}
+      {item(line('var(--ml-muted)', 'dashed'), '上下と前後の動き（左右の位置には使わない）')}
       {item(box('var(--ml-device)', 1), 'Joy-Conの向き（測った値）')}
       {item(box(body, 0.6), '体と腕、手の位置（計算した値）')}
     </Stack>
@@ -215,7 +226,7 @@ export default function ArmView3D({ getAngles, side }: { getAngles: () => ArmAng
       </Stack>
       <Box
         role="img"
-        aria-label="上半身と腕の模型。手が動いた弧を、横の動きと前後の動きに分けて描いています"
+        aria-label="上半身と腕の模型。手が動いた弧を、横の動きと上下・前後の動きに分けて描いています"
         sx={{ height: 420, borderRadius: 1, overflow: 'hidden', bgcolor: 'var(--ml-inset)', border: 1, borderColor: 'divider', cursor: 'grab' }}
       >
         <Canvas camera={{ position: VIEWS.back.at as Point, fov: FOV }} dpr={[1, 2]}>
@@ -223,7 +234,7 @@ export default function ArmView3D({ getAngles, side }: { getAngles: () => ArmAng
           <directionalLight position={[2, 4, 3]} intensity={1.4} />
           <Torso />
           <group position={shoulder}>
-            <Arm getAngles={getAngles} />
+            <Arm key={side} getAngles={getAngles} side={side} />
           </group>
           <gridHelper key={sc.mode} args={[2.4, 12, sc.gridMain, sc.gridSub]} position={[0, -0.12, 0]} />
           <Controls moveTo={moveTo} />

@@ -3,20 +3,28 @@ import { Box, Button, Grid, Slider, Stack, ToggleButton, ToggleButtonGroup, Typo
 import type { ImuRecording } from '@motion-lab/sensors';
 import DeviceBar from '../../components/DeviceBar';
 import SensorFailed from '../../components/SensorFailed';
-import { KV, PageHeader, Section } from '../../components/common';
+import { KV, Section } from '../../components/common';
 import { downloadRecording, useLateralOptions, useLiveAim } from '../../lib/lateralInput';
 import { useTicker } from '../../lib/store/hooks';
 import { useSceneColors } from '../../lib/store/sceneColors';
-import { BALL_R, FIELD, newBreakout, PADDLE, step, type BreakoutState } from './breakoutPhysics';
+import { BALL_R, FIELD, newBreakout, nextStage, PADDLE, step, type BreakoutState, type SpeedMode } from './breakoutPhysics';
 
-type Phase = 'ready' | 'playing' | 'clear' | 'over';
+type Phase = 'ready' | 'playing' | 'paused' | 'clear' | 'over';
 
 const SPEEDS = [
   { value: 7, label: 'ゆっくり' },
   { value: 10, label: 'ふつう' },
   { value: 14, label: 'はやい' },
 ];
+const MODES: Array<{ value: SpeedMode; label: string }> = [
+  { value: 'rising', label: 'だんだん速く' },
+  { value: 'steady', label: 'ずっと同じ' },
+];
+/** 再開してから球が動き出すまでの時間 [秒]。構え直す間をとる */
+const RESUME_WAIT = 3;
 const ROW_COLORS = ['var(--ml-pink)', 'var(--ml-orange)', 'var(--ml-amber)', 'var(--ml-green)', 'var(--ml-blue)'];
+/** 読み上げには残し、見た目だけ消す */
+const HIDDEN = { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' } as const;
 const TOUCH = { minHeight: 44 } as const;
 /** 下のグラフに出す長さ [ミリ秒] */
 const TRACE_MS = 6000;
@@ -31,14 +39,17 @@ interface Session {
   state: BreakoutState;
   position: number;
   trace: TracePoint[];
+  /** 再開してから球が動き出すまでの残り時間 [秒] */
+  resumeIn: number;
   /** 端に届いた回数。同じ側に留まっている間は数えない */
   reached: { left: number; right: number; last: 'left' | 'right' | null };
 }
 
-const newSession = (speed: number): Session => ({
-  state: newBreakout(speed),
+const newSession = (speed: number, mode: SpeedMode): Session => ({
+  state: newBreakout(speed, mode),
   position: 0,
   trace: [],
+  resumeIn: 0,
   reached: { left: 0, right: 0, last: null },
 });
 
@@ -107,24 +118,43 @@ export default function Breakout() {
   // 球を打つ振りが無いので、速く動かしても止めない
   const { device, sensor, positionAt, recenter, start: startRecording, stop: stopRecording } = useLiveAim({ ...options, swingDeg: Infinity });
   const [speed, setSpeed] = useState(SPEEDS[0].value);
+  const [mode, setMode] = useState<SpeedMode>('rising');
   const [phase, setPhase] = useState<Phase>('ready');
   const [rec, setRec] = useState<ImuRecording | null>(null);
   const { resolve } = useSceneColors();
 
   const field = useRef<HTMLCanvasElement>(null);
   const graph = useRef<HTMLCanvasElement>(null);
-  const session = useRef(newSession(speed));
+  const session = useRef(newSession(speed, mode));
   const keys = useRef({ left: false, right: false });
   const confirm = useRef({ held: false, space: false });
+  const pauseKey = useRef({ held: false, key: false });
 
   const ready = !device || sensor === 'ok';
   const play = () => {
     if (!ready) return;
-    session.current = newSession(speed);
+    session.current = newSession(speed, mode);
     recenter();
     setRec(null);
     startRecording();
     setPhase('playing');
+    // 下の設定を見ていたときも、盤面の全体が見える位置に戻す
+    window.scrollTo(0, 0);
+  };
+  const pause = () => setPhase((p) => (p === 'playing' ? 'paused' : p));
+  const resume = () => {
+    if (!ready) return;
+    // 中断の間に構えが変わるので、真ん中を取り直す
+    recenter();
+    session.current.resumeIn = RESUME_WAIT;
+    setPhase('playing');
+    window.scrollTo(0, 0);
+  };
+  const choose = (nextSpeed: number, nextMode: SpeedMode) => {
+    setSpeed(nextSpeed);
+    setMode(nextMode);
+    session.current = newSession(nextSpeed, nextMode);
+    setPhase('ready');
   };
   const finish = (next: Phase) => {
     setRec(stopRecording());
@@ -139,7 +169,12 @@ export default function Breakout() {
     const held = !!(buttons?.A || buttons?.Right);
     const pressed = (held && !confirm.current.held) || confirm.current.space;
     confirm.current = { held, space: false };
-    if (pressed && phase === 'playing') recenter();
+    const pauseHeld = !!(buttons?.Plus || buttons?.Minus);
+    const pausePressed = (pauseHeld && !pauseKey.current.held) || pauseKey.current.key;
+    pauseKey.current = { held: pauseHeld, key: false };
+    if (pausePressed && phase === 'playing') pause();
+    else if (phase === 'paused' && (pausePressed || pressed)) resume();
+    else if (pressed && phase === 'playing') recenter();
     else if (pressed) play();
 
     if (device) s.position = positionAt(now);
@@ -157,8 +192,11 @@ export default function Breakout() {
     }
 
     // 始める前も、腕の動きにラケットが付いてくるのを見せる。当たりの振動は、Joy-Conのセンサーを揺らすので使わない
-    const events = step(s.state, s.position, phase === 'playing' ? dt : 0);
-    if (events.includes('clear')) finish('clear');
+    const moving = phase === 'playing' && s.resumeIn === 0;
+    if (phase === 'playing') s.resumeIn = Math.max(0, s.resumeIn - dt);
+    const events = step(s.state, s.position, moving ? dt : 0);
+    if (events.includes('clear') && s.state.mode === 'rising') nextStage(s.state);
+    else if (events.includes('clear')) finish('clear');
     else if (events.includes('over')) finish('over');
 
     if (field.current) drawGame(field.current, s.state, resolve);
@@ -184,6 +222,7 @@ export default function Breakout() {
       if ((e.target as HTMLElement).closest?.('input, [role="slider"], [role="combobox"]')) return;
       if (e.key === 'ArrowLeft') keys.current.left = down;
       else if (e.key === 'ArrowRight') keys.current.right = down;
+      else if ((e.key === 'Escape' || e.code === 'KeyP') && down && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) pauseKey.current.key = true;
       else if (e.code === 'Space' && down && !e.repeat && !(e.target as HTMLElement).closest?.('button, a')) {
         e.preventDefault(); // 画面が下へ動くのを防ぐ
         confirm.current.space = true;
@@ -202,6 +241,24 @@ export default function Breakout() {
     };
   }, []);
 
+  // 画面から離れたら中断する。見ていない間に球を落とさないため
+  useEffect(() => {
+    const onHide = () => {
+      if (document.hidden) pause();
+    };
+    window.addEventListener('blur', pause);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      window.removeEventListener('blur', pause);
+      document.removeEventListener('visibilitychange', onHide);
+    };
+  }, []);
+
+  // Joy-Conが切れたり、別の機器に変わったりしたときも中断する
+  useEffect(() => {
+    pause();
+  }, [device]);
+
   const pointAt = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (device) return;
     const r = e.currentTarget.getBoundingClientRect();
@@ -211,75 +268,110 @@ export default function Breakout() {
 
   const s = session.current;
   const left = s.state.bricks.filter((b) => b.alive).length;
-  const waiting = phase === 'playing' && s.state.serveIn > 0;
+  const active = phase === 'playing' || phase === 'paused';
+  const rising = s.state.mode === 'rising';
+  const notice =
+    phase !== 'playing' ? null : s.resumeIn > 0 ? `${Math.ceil(s.resumeIn)}` : s.state.serveIn > 0 ? (s.state.stage > 1 && s.state.bricks.every((b) => b.alive) ? `ステージ${s.state.stage}` : 'まもなく球が出ます') : null;
+  const heading = {
+    ready: '構えてから始めてください',
+    playing: '',
+    paused: '中断しています',
+    clear: 'すべて消しました',
+    over: rising ? `ステージ${s.state.stage}で終わりました` : `終わり。残りのブロックは${left}個です`,
+  }[phase];
 
   return (
     <>
-      <PageHeader
-        title="ブロック崩し"
-        goal="Joy-Conを持った腕を左右に振るだけで、ラケットを動かします。球は自動で出て、ラケットで返すたびに少しずつ速くなります。遊びながら、端まで届くか、真ん中に戻るか、なめらかに動くかを確かめられます。"
-      />
-      <DeviceBar device={device} />
-      {device && sensor === 'failed' && <SensorFailed />}
-
       <Grid container spacing={2.5}>
         <Grid size={{ xs: 12, md: 7 }}>
-          <Stack direction="row" sx={{ gap: 1, alignItems: 'center', flexWrap: 'wrap', mb: 1.5 }}>
-            <ToggleButtonGroup
-              exclusive
-              value={speed}
-              aria-label="球の速さ"
-              disabled={phase === 'playing'}
-              onChange={(_, v: number | null) => {
-                if (v === null) return;
-                setSpeed(v);
-                session.current = newSession(v);
-                setPhase('ready');
-              }}
-            >
-              {SPEEDS.map((o) => (
-                <ToggleButton key={o.value} value={o.value} sx={TOUCH}>
-                  {o.label}
-                </ToggleButton>
-              ))}
-            </ToggleButtonGroup>
-            <Typography variant="body2" sx={{ ml: 'auto' }}>
-              球の速さ {(s.state.speed / s.state.baseSpeed).toFixed(1)}倍・残りの球 {s.state.lives}・残りのブロック {left}
+          {/* 見出しから盤面までを、上のバーを除いた画面の高さに収める。足りない分は盤面だけが縮む */}
+          <Stack sx={{ maxHeight: { xs: 'calc(100dvh - 72px - 12px)', md: 'calc(100dvh - 80px - 12px)' } }}>
+            <Typography variant="h4" component="h1" sx={{ flexShrink: 0, mb: 1, '@media (max-height: 520px)': HIDDEN }}>
+              ブロック崩し
             </Typography>
+            <Stack direction="row" sx={{ flexShrink: 0, gap: 1, alignItems: 'center', flexWrap: 'wrap', mb: 1, minHeight: 48 }}>
+              {active ? (
+                <>
+                  <Typography variant="body2">
+                    {rising && `ステージ${s.state.stage}・`}速さ{(s.state.speed / s.state.firstSpeed).toFixed(1)}倍・残りの球{s.state.lives}・ブロック{left}
+                  </Typography>
+                  <Button variant="outlined" onClick={pause} disabled={phase === 'paused'} sx={{ ...TOUCH, ml: 'auto' }}>
+                    中断
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <ToggleButtonGroup exclusive value={speed} aria-label="最初の球の速さ" onChange={(_, v: number | null) => v !== null && choose(v, mode)}>
+                    {SPEEDS.map((o) => (
+                      <ToggleButton key={o.value} value={o.value} sx={TOUCH}>
+                        {o.label}
+                      </ToggleButton>
+                    ))}
+                  </ToggleButtonGroup>
+                  <ToggleButtonGroup exclusive value={mode} aria-label="速さの変わり方" onChange={(_, v: SpeedMode | null) => v !== null && choose(speed, v)}>
+                    {MODES.map((o) => (
+                      <ToggleButton key={o.value} value={o.value} sx={TOUCH}>
+                        {o.label}
+                      </ToggleButton>
+                    ))}
+                  </ToggleButtonGroup>
+                </>
+              )}
+            </Stack>
+            <Box sx={{ width: '100%', aspectRatio: `${FIELD.w} / ${FIELD.h}`, flexShrink: 1, minHeight: 0, containerType: 'size', display: 'flex', justifyContent: 'center' }}>
+              <Box sx={{ position: 'relative', width: `min(100cqw, 100cqh * ${FIELD.w} / ${FIELD.h})`, height: `min(100cqh, 100cqw * ${FIELD.h} / ${FIELD.w})`, border: 1, borderColor: 'divider', borderRadius: 2, overflow: 'hidden', bgcolor: 'var(--ml-inset)' }}>
+                <canvas
+                  ref={field}
+                  role="img"
+                  aria-label="ブロック崩しの画面"
+                  onPointerMove={pointAt}
+                  onPointerDown={pointAt}
+                  style={{ width: '100%', height: '100%', display: 'block', touchAction: 'none' }}
+                />
+                {phase !== 'playing' && (
+                  <Stack sx={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', gap: 1.5, px: 2, textAlign: 'center', bgcolor: 'var(--ml-scrim)' }}>
+                    <Typography variant="h5" component="p" role="status">
+                      {heading}
+                    </Typography>
+                    <Typography variant="body2" sx={{ '@container (max-height: 300px)': { display: 'none' } }}>{phase === 'paused' ? '再開したときの構えが、真ん中になります。' : '始めたときの構えが、真ん中になります。'}</Typography>
+                    <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap', justifyContent: 'center' }}>
+                      <Button variant="contained" size="large" onClick={phase === 'paused' ? resume : play} disabled={!ready} sx={TOUCH}>
+                        {!ready ? 'センサーを準備しています' : phase === 'paused' ? '再開する' : phase === 'ready' ? '始める' : 'もう一度'}
+                      </Button>
+                      {phase === 'paused' && (
+                        <Button variant="outlined" size="large" onClick={() => finish('over')} sx={TOUCH}>
+                          終える
+                        </Button>
+                      )}
+                    </Stack>
+                  </Stack>
+                )}
+                {notice && (
+                  <Typography variant={s.resumeIn > 0 ? 'h3' : 'body1'} component="p" sx={{ position: 'absolute', left: 0, right: 0, top: '58%', textAlign: 'center', pointerEvents: 'none' }}>
+                    {notice}
+                  </Typography>
+                )}
+              </Box>
+            </Box>
           </Stack>
-          <Box sx={{ position: 'relative', width: '100%', maxWidth: 'calc(70vh * 16 / 18)', mx: 'auto', aspectRatio: `${FIELD.w} / ${FIELD.h}`, border: 1, borderColor: 'divider', borderRadius: 2, overflow: 'hidden', bgcolor: 'var(--ml-inset)' }}>
-            <canvas
-              ref={field}
-              role="img"
-              aria-label="ブロック崩しの画面"
-              onPointerMove={pointAt}
-              onPointerDown={pointAt}
-              style={{ width: '100%', height: '100%', display: 'block', touchAction: 'none' }}
-            />
-            {phase !== 'playing' && (
-              <Stack sx={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', gap: 1.5, px: 2, textAlign: 'center', bgcolor: 'var(--ml-scrim)' }}>
-                <Typography variant="h5" component="p" role="status">
-                  {phase === 'clear' ? 'すべて消しました' : phase === 'over' ? `終わり。残りのブロックは${left}個です` : '構えてから始めてください'}
-                </Typography>
-                <Typography variant="body2">始めたときの構えが、真ん中になります。</Typography>
-                <Button variant="contained" size="large" onClick={play} disabled={!ready} sx={TOUCH}>
-                  {!ready ? 'センサーを準備しています' : phase === 'ready' ? '始める' : 'もう一度'}
-                </Button>
-              </Stack>
-            )}
-            {waiting && (
-              <Typography sx={{ position: 'absolute', left: 0, right: 0, top: '58%', textAlign: 'center', pointerEvents: 'none' }}>まもなく球が出ます</Typography>
-            )}
-          </Box>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-            {device
-              ? '開始と「ここを真ん中にする」は、Joy-Con (R)のAボタン、(L)の→ボタン、Spaceキーでもできます。'
-              : 'Joy-Conをつないでいないときは、左右の矢印キーか、マウス・指で動かせます。'}
-          </Typography>
         </Grid>
 
         <Grid size={{ xs: 12, md: 5 }}>
           <Stack sx={{ gap: 2.5 }}>
+            <Box sx={{ '& > *:last-child': { mb: 0 }, '& > .MuiStack-root': { flexWrap: 'wrap' } }}>
+              <DeviceBar device={device} />
+              {device && sensor === 'failed' && <SensorFailed />}
+            </Box>
+            <Section title="遊び方">
+              <Typography variant="body2">
+                Joy-Conを持った腕を左右に振って、ラケットを動かします。球は自動で出ます。「だんだん速く」では、ラケットで返すたびに速くなり、全部消すと次のステージに進みます。
+              </Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                {device
+                  ? '開始・再開と「ここを真ん中にする」は、Joy-Con (R)のAボタン、(L)の→ボタン、Spaceキーでもできます。中断は、(R)の＋ボタン、(L)の−ボタン、Escキーです。'
+                  : 'Joy-Conをつないでいないときは、左右の矢印キーか、マウス・指で動かせます。中断はEscキーでもできます。'}
+              </Typography>
+            </Section>
             <Section title="腕の動き" subtitle="直近6秒の左右の位置です。上が右端、下が左端です。">
               <Box sx={{ height: 140 }}>
                 <canvas ref={graph} role="img" aria-label="直近6秒の左右の位置のグラフ" style={{ width: '100%', height: '100%', display: 'block' }} />
@@ -301,21 +393,16 @@ export default function Breakout() {
               </Stack>
               <Slider aria-labelledby="bo-width" value={options.widthCm} min={20} max={80} step={5} onChange={(_, v) => setOptions((o) => ({ ...o, widthCm: v as number }))} />
               <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-                端に届かないときは小さく、動きすぎるときは大きくします。「フットワーク」の画面と同じ設定です。
+                端に届かないときは小さく、動きすぎるときは大きくします。「腕の動き」の画面と同じ設定です。
               </Typography>
               <Button variant="outlined" onClick={recenter} disabled={!device} sx={TOUCH}>
                 ここを真ん中にする
               </Button>
             </Section>
-            <Section title="この回の記録" subtitle="遊んでいる間の腕の動きを残しています。「フットワーク」の画面で読み込むと、同じ動きで判定し直せます。">
+            <Section title="この回の記録" subtitle="遊んでいる間の腕の動きを残しています。「腕の動き」の画面で読み込むと、同じ動きで判定し直せます。">
               <Button variant="outlined" disabled={!rec} onClick={() => rec && downloadRecording(rec)} sx={TOUCH}>
                 記録をファイルに保存
               </Button>
-              {phase === 'playing' && device && (
-                <Button color="inherit" onClick={() => finish('over')} sx={{ ...TOUCH, ml: 1 }}>
-                  ここで終える
-                </Button>
-              )}
             </Section>
           </Stack>
         </Grid>

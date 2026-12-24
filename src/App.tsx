@@ -17,7 +17,7 @@ import HelpOutlineIcon from '@mui/icons-material/HelpOutlineOutlined';
 import SettingsRemoteIcon from '@mui/icons-material/SettingsRemote';
 import BluetoothIcon from '@mui/icons-material/Bluetooth';
 import VideocamIcon from '@mui/icons-material/Videocam';
-import DirectionsWalkIcon from '@mui/icons-material/DirectionsWalk';
+import WavingHandIcon from '@mui/icons-material/WavingHand';
 import ViewComfyIcon from '@mui/icons-material/ViewComfy';
 import MenuBookIcon from '@mui/icons-material/MenuBookOutlined';
 import { useHashRoute, useStore } from './lib/store/hooks';
@@ -82,7 +82,7 @@ const NAV: Array<{ group: string; items: NavItem[] }> = [
     items: [
       { route: '/input', label: '6. 統合入力', icon: <HubIcon />, stage: 6, render: () => <InputLab /> },
       { route: '/maze', label: '7. Tilt Maze', icon: <ExtensionIcon />, stage: 7, render: () => <TiltMaze /> },
-      { route: '/footwork', label: 'フットワーク', icon: <DirectionsWalkIcon />, render: () => <FootworkLab /> },
+      { route: '/footwork', label: '腕の動き', icon: <WavingHandIcon />, render: () => <FootworkLab /> },
       { route: '/breakout', label: 'ブロック崩し', icon: <ViewComfyIcon />, render: () => <Breakout /> },
     ],
   },

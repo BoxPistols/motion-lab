@@ -28,6 +28,8 @@ export interface LateralAimFrame {
     yawDeg: number;
     /** 構えから前後に傾けた角度 [度]。先を奥へ倒すのが正。左右の位置には使わない */
     forwardDeg: number;
+    /** 構えからの手の高さの推定 [cm]。上が正。加速度から求めるので目安。左右の位置には使わない */
+    heightCm: number;
     /** 左右の位置。右端が+1、左端が-1 */
     position: number;
     /** 上向きの軸のまわりの角速度 [度/秒] */
@@ -56,6 +58,7 @@ export declare class LateralAim {
     private forward;
     private centerForward;
     private position;
+    private readonly height;
     private lastT;
     private lastSwingAt;
     constructor(options?: Partial<LateralAimOptions>);

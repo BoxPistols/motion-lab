@@ -23,6 +23,7 @@ const SLIDERS: Array<{ key: keyof LateralAimOptions; label: string; min: number;
 ];
 
 const cm = (v: number) => (Math.abs(v) < 0.5 ? '0cm' : `${v > 0 ? '右' : '左'}へ${Math.abs(v).toFixed(0)}cm`);
+const rise = (v: number) => (Math.abs(v) < 0.5 ? '0cm' : `${v > 0 ? '上' : '下'}へ${Math.abs(v).toFixed(0)}cm`);
 const depthDeg = (v: number) => (Math.abs(v) < 0.5 ? '0度' : `${v > 0 ? '奥' : '手前'}へ${Math.abs(v).toFixed(0)}度`);
 
 /** 右が正の角度を、向きつきの言葉にする */
@@ -127,7 +128,7 @@ export default function FootworkLab() {
   return (
     <>
       <PageHeader
-        title="フットワーク"
+        title="腕の動き"
         goal="座ったまま、Joy-Conを持った腕を左右に振った量から、左右の位置を出します。腕を振ると、Joy-Conは左右に倒れたり、向きが変わったりします。その両方を手の横の動きに直して足し合わせます。動きを記録しておけば、設定を変えながら同じ動きで比べられます。"
       />
       <DeviceBar device={device} />
@@ -217,14 +218,15 @@ export default function FootworkLab() {
 
         <Grid size={12}>
           <Section
-            title="腕の動き"
-            subtitle="手がどう動いたと計算しているかを、肩とひじを支点にした弧で見せます。ドラッグで回せます。腕の長さは決め打ちなので、腕の形は目安です。"
+            title="3Dで見る"
+            subtitle="Joy-Conが向いたほうへ腕が動きます。後ろへ倒すと上へ、前へ倒すと下へ動きます。向きを変えずに手だけを上げ下げした分は、加速度から推定します。胸の前で構えて「ここを真ん中にする」を押してから動かしてください。ドラッグで見る向きを変えられます。腕の形は目安です。"
           >
             <ArmView3D getAngles={() => liveRef.current} side={device?.kind === 'joycon-left' ? 'left' : 'right'} />
             <Box sx={{ mt: 2 }}>
               <KV
                 rows={[
                   ['横の動き（計算した値）', cm(armPose(live).lateralCm)],
+                  ['手の高さ（計算した値）', rise(armPose(live).riseCm)],
                   ['前後の傾き（測った値）', depthDeg(live.forwardDeg)],
                 ]}
               />

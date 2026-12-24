@@ -34,7 +34,7 @@ export function useLateralOptions() {
 /** waiting: 値を待っている（初期化の最中も含む） / ok: 届いた / failed: 初期化しても届かない */
 export type SensorState = 'waiting' | 'ok' | 'failed';
 
-const IDLE: LateralAimFrame = { t: 0, position: 0, tiltDeg: 0, yawDeg: 0, forwardDeg: 0, rate: 0, frozen: false };
+const IDLE: LateralAimFrame = { t: 0, position: 0, tiltDeg: 0, yawDeg: 0, forwardDeg: 0, heightCm: 0, rate: 0, frozen: false };
 
 /** いまの機器から、腕の動きで左右の位置を出す。記録中なら、サンプルを記録にためる */
 export function useLiveAim(options: LateralAimOptions) {

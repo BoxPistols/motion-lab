@@ -1,3 +1,4 @@
+import { HeightTracker } from './heightTracker';
 import type { ImuSampleRow } from './imuRecording';
 import type { Vec3 } from './math';
 
@@ -36,6 +37,8 @@ export interface LateralAimFrame {
   yawDeg: number;
   /** 構えから前後に傾けた角度 [度]。先を奥へ倒すのが正。左右の位置には使わない */
   forwardDeg: number;
+  /** 構えからの手の高さの推定 [cm]。上が正。加速度から求めるので目安。左右の位置には使わない */
+  heightCm: number;
   /** 左右の位置。右端が+1、左端が-1 */
   position: number;
   /** 上向きの軸のまわりの角速度 [度/秒] */
@@ -93,6 +96,7 @@ export class LateralAim {
   private forward = 0;
   private centerForward = 0;
   private position = 0;
+  private readonly height = new HeightTracker();
   private lastT: number | null = null;
   private lastSwingAt = -Infinity;
 
@@ -110,6 +114,7 @@ export class LateralAim {
     this.forward = 0;
     this.centerForward = 0;
     this.position = 0;
+    this.height.reset();
   }
 
   /** いまの構えを真ん中にする。上の向きの推定は残す */
@@ -118,6 +123,7 @@ export class LateralAim {
     this.centerTilt = this.tilt();
     this.centerForward = this.forward;
     this.position = 0;
+    this.height.recenter();
   }
 
   push(t: number, accel: Vec3, gyroDeg: Vec3): LateralAimFrame {
@@ -130,6 +136,7 @@ export class LateralAim {
     const frozen = t - this.lastSwingAt < o.settleMs;
 
     const up = this.trackUp(accel, gyroDeg, speed, dt);
+    this.height.push(accel, up, speed, dt);
     const rate = dot(gyroDeg, up);
     this.trackHeading(up, gyroDeg, rate, dt);
     const yawDeg = this.yaw();
@@ -140,7 +147,7 @@ export class LateralAim {
       const handCm = TILT_RADIUS_CM * Math.sin(clamp(tiltDeg, 90) * RAD) + YAW_RADIUS_CM * Math.sin(clamp(-yawDeg, 90) * RAD);
       this.position = clamp(handCm / (o.widthCm / 2), 1);
     }
-    return { t, tiltDeg, yawDeg, forwardDeg: this.trackForward(up), position: this.position, rate, frozen };
+    return { t, tiltDeg, yawDeg, forwardDeg: this.trackForward(up), heightCm: this.height.heightCm, position: this.position, rate, frozen };
   }
 
   private tilt(): number {

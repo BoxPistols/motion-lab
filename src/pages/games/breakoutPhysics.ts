@@ -16,8 +16,15 @@ const MIN_VERTICAL = 0.35;
 const EDGE_ANGLE = (55 * Math.PI) / 180;
 /** ラケットで返すたびに速くする割合。続けて返せるほど難しくなる */
 export const SPEED_UP = 1.04;
-/** 速さの上限（最初の速さに対する倍率） */
+/** 1つのステージの中での速さの上限（そのステージの最初の速さに対する倍率） */
 export const MAX_SPEED_RATIO = 1.8;
+/** ステージが進むごとに、最初の速さを上げる割合 */
+export const STAGE_SPEED_UP = 1.15;
+/** ステージが進んでも超えない速さ（ステージ1の最初の速さに対する倍率）。返せない速さにはしない */
+export const MAX_TOTAL_RATIO = 2.5;
+
+/** steady: ずっと同じ速さで、全部消したら終わり / rising: 返すたびに速くなり、全部消すと次のステージへ進む */
+export type SpeedMode = 'steady' | 'rising';
 
 export interface Brick {
   x: number;
@@ -35,24 +42,54 @@ export interface BreakoutState {
   lives: number;
   /** 球がラケットの上で待っている残り時間 [秒]。0になると自動で出る */
   serveIn: number;
-  /** いまの球の速さ。ラケットで返すたびに上がり、落とすと最初に戻る */
+  mode: SpeedMode;
+  /** いまのステージ。1から始まる */
+  stage: number;
+  /** いまの球の速さ。risingではラケットで返すたびに上がり、落とすとbaseSpeedに戻る */
   speed: number;
-  /** 最初の球の速さ */
+  /** いまのステージの最初の速さ */
   baseSpeed: number;
+  /** ステージ1の最初の速さ */
+  firstSpeed: number;
 }
 export type BreakoutEvent = 'brick' | 'paddle' | 'wall' | 'miss' | 'clear' | 'over';
 
 export const SERVE_WAIT = 1.5;
 
-export function newBreakout(speed: number): BreakoutState {
+function newBricks(): Brick[] {
   const cell = FIELD.w / COLS;
   const bricks: Brick[] = [];
   for (let row = 0; row < ROWS; row++)
     for (let c = 0; c < COLS; c++)
       bricks.push({ x: c * cell + BRICK.gap / 2, y: BRICK.top + row * (BRICK.h + BRICK.gap), w: cell - BRICK.gap, h: BRICK.h, row, alive: true });
-  const s: BreakoutState = { ball: { x: 0, y: 0, vx: 0, vy: 0 }, paddleX: FIELD.w / 2, bricks, lives: 3, serveIn: SERVE_WAIT, speed, baseSpeed: speed };
+  return bricks;
+}
+
+export function newBreakout(speed: number, mode: SpeedMode = 'rising'): BreakoutState {
+  const s: BreakoutState = {
+    ball: { x: 0, y: 0, vx: 0, vy: 0 },
+    paddleX: FIELD.w / 2,
+    bricks: newBricks(),
+    lives: 3,
+    serveIn: SERVE_WAIT,
+    mode,
+    stage: 1,
+    speed,
+    baseSpeed: speed,
+    firstSpeed: speed,
+  };
   holdBall(s);
   return s;
+}
+
+/** ブロックを並べ直し、少し速くして続ける。残りの球は持ち越す */
+export function nextStage(s: BreakoutState) {
+  s.stage++;
+  s.bricks = newBricks();
+  s.baseSpeed = Math.min(s.firstSpeed * MAX_TOTAL_RATIO, s.baseSpeed * STAGE_SPEED_UP);
+  s.speed = s.baseSpeed;
+  s.serveIn = SERVE_WAIT;
+  holdBall(s);
 }
 
 /** 左右の位置（-1〜1）を、ラケットの中心のxに直す。端で、ラケットが壁にちょうど付く */
@@ -112,7 +149,7 @@ function move(s: BreakoutState, dt: number, events: BreakoutEvent[]) {
     // 当たった場所で、返る向きを変える。左右の位置をどれだけ細かく合わせられるかが、遊び方に出る
     const a = Math.max(-1, Math.min(1, (b.x - s.paddleX) / half)) * EDGE_ANGLE;
     b.y = PADDLE.y - BALL_R;
-    s.speed = Math.min(s.baseSpeed * MAX_SPEED_RATIO, s.speed * SPEED_UP);
+    if (s.mode === 'rising') s.speed = Math.min(s.baseSpeed * MAX_SPEED_RATIO, s.firstSpeed * MAX_TOTAL_RATIO, s.speed * SPEED_UP);
     setVelocity(s, Math.sin(a), -Math.cos(a));
     events.push('paddle');
   }
